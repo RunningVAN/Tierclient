@@ -52,7 +52,8 @@ void main() {
 
   group('CoreHost defaults', () {
     test('listens on loopback', () {
-      expect(CoreHost.listenAddress, '127.0.0.1:50051');
+      // TierClient 用 50052，与 Astral 的 50051 隔离，二者可同时运行
+expect(CoreHost.listenAddress, '127.0.0.1:50052');
     });
 
     test('uses fixed service name', () {

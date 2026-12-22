@@ -19,6 +19,144 @@ class PortForwardEntry {
       );
 }
 
+/// 实例的来源分类（落在实例 TOML 自己的 `[muv]` 表里，随实例文件一起走）。
+///
+/// 与 Astral 原生字段并列，不做第二套实例身份：所有实例仍然是
+/// `src/*.toml` 里的一个文件，来源只是它上面的附加字段。
+abstract final class MuvInstanceSource {
+  /// 纯 Astral 原生实例（用户手写 / 新建）。
+  static const native = 'native';
+
+  /// 手动填写凭据生成的实例。
+  static const manual = 'manual';
+
+  /// TierHub 账户登录后签发凭据生成的实例。
+  static const account = 'account';
+}
+
+/// 实例的 MUV 附加字段（`[muv]` 表）。
+///
+/// 只在实例本身记录「这个实例是怎么来的、绑哪个账户、凭据何时过期」，
+/// 凭据本体依旧写 Astral 原有的 `[secure_mode] local_private_key`。
+class MuvInstanceMeta {
+  MuvInstanceMeta({
+    this.source = '',
+    this.account = '',
+    this.accountId = '',
+    this.server = '',
+    this.apiPrefix = '',
+    this.credentialId = '',
+    this.credentialLabel = '',
+    this.issuedAt = '',
+    this.expiresAt = '',
+  });
+
+  /// 来源：见 [MuvInstanceSource]，空表示原生实例。
+  String source;
+  String account;
+  String accountId;
+  String server;
+  String apiPrefix;
+  String credentialId;
+  String credentialLabel;
+
+  /// ISO8601 时间串，空表示未知。
+  String issuedAt;
+  String expiresAt;
+
+  bool get isEmpty =>
+      source.isEmpty &&
+      account.isEmpty &&
+      accountId.isEmpty &&
+      server.isEmpty &&
+      apiPrefix.isEmpty &&
+      credentialId.isEmpty &&
+      credentialLabel.isEmpty &&
+      issuedAt.isEmpty &&
+      expiresAt.isEmpty;
+
+  bool get isAccount => source == MuvInstanceSource.account;
+
+  bool get isManual => source == MuvInstanceSource.manual;
+
+  /// 是否由凭据（手填或账户签发）生成，用于卡片徽标显示。
+  bool get isCredential => isAccount || isManual;
+
+  /// 实例的来源标签，用于实例卡片的分类徽标。
+  String get sourceLabel {
+    switch (source) {
+      case MuvInstanceSource.account:
+        return account.isEmpty ? '账户' : '账户 · $account';
+      case MuvInstanceSource.manual:
+        return '手动凭据';
+      default:
+        return '原生';
+    }
+  }
+
+  DateTime? get expires =>
+      expiresAt.isEmpty ? null : DateTime.tryParse(expiresAt)?.toLocal();
+
+  bool get isExpired {
+    final at = expires;
+    return at != null && at.isBefore(DateTime.now());
+  }
+
+  MuvInstanceMeta copy() => MuvInstanceMeta(
+        source: source,
+        account: account,
+        accountId: accountId,
+        server: server,
+        apiPrefix: apiPrefix,
+        credentialId: credentialId,
+        credentialLabel: credentialLabel,
+        issuedAt: issuedAt,
+        expiresAt: expiresAt,
+      );
+
+  static MuvInstanceMeta fromMap(Map<String, dynamic> map) => MuvInstanceMeta(
+        source: _str(map['source'], ''),
+        account: _str(map['account'], ''),
+        accountId: _str(map['account_id'], ''),
+        server: _str(map['server'], ''),
+        apiPrefix: _str(map['api_prefix'], ''),
+        credentialId: _str(map['credential_id'], ''),
+        credentialLabel: _str(map['credential_label'], ''),
+        issuedAt: _str(map['issued_at'], ''),
+        expiresAt: _str(map['expires_at'], ''),
+      );
+
+  /// 渲染 `[muv]` 表；全空时返回空串（保持老实例文件字节不变）。
+  String toTomlBlock() {
+    if (isEmpty) return '';
+    final buf = StringBuffer();
+    buf.writeln('[muv]');
+    void write(String key, String value) {
+      final v = value.trim();
+      if (v.isEmpty) return;
+      buf.writeln('$key = ${InstanceTomlConfig._q(v)}');
+    }
+
+    write('source', source);
+    write('account', account);
+    write('account_id', accountId);
+    write('server', server);
+    write('api_prefix', apiPrefix);
+    write('credential_id', credentialId);
+    write('credential_label', credentialLabel);
+    write('issued_at', issuedAt);
+    write('expires_at', expiresAt);
+    buf.writeln();
+    return buf.toString();
+  }
+
+  static String _str(Object? v, String fallback) {
+    if (v == null) return fallback;
+    final s = '$v'.trim();
+    return s.isEmpty ? fallback : s;
+  }
+}
+
 /// EasyTier 实例 TOML 表单模型（对齐引擎 `Config` + `FlagsInConfig`）。
 class InstanceTomlConfig {
   InstanceTomlConfig({
@@ -38,6 +176,9 @@ class InstanceTomlConfig {
     List<String>? stunServersV6,
     this.networkName = 'astral',
     this.networkSecret = 'astral',
+    this.secureModeEnabled = false,
+    this.localPrivateKey = '',
+    this.localPublicKey = '',
     List<String>? peerUris,
     List<String>? proxyCidrs,
     List<PortForwardEntry>? portForwards,
@@ -116,11 +257,28 @@ class InstanceTomlConfig {
   List<String> stunServersV6;
   String networkName;
   String networkSecret;
+
+  /// 安全模式（凭据模式）：`[secure_mode] enabled = true`。
+  ///
+  /// EasyTier 的 credential 模式等价于「secure_mode + local_private_key」，
+  /// 密钥由凭据服务下发，网络里没有共享的 network_secret。
+  bool secureModeEnabled;
+  String localPrivateKey;
+  String localPublicKey;
+
   List<String> peerUris;
   List<String> proxyCidrs;
   List<PortForwardEntry> portForwards;
   String vpnClientCidr;
   String vpnWireguardListen;
+
+  /// 实例的 MUV 附加字段（`[muv]` 表），跟着实例文件一起落盘，
+  /// 不是第二个实例身份——实例仍然是 `src/*.toml` 里的一个文件。
+  MuvInstanceMeta muv = MuvInstanceMeta();
+
+  /// 文件里不属于 Astral/MUV 已知结构的段落原文，保存时原样回写，
+  /// 避免「打开配置编辑器保存一次就把未知字段吃掉」。
+  String preservedToml = '';
 
   String defaultProtocol;
   String devName;
@@ -168,13 +326,15 @@ class InstanceTomlConfig {
   factory InstanceTomlConfig.fromToml(String source) {
     final map = TomlDocument.parse(source).toMap();
     final identity = _asMap(map['network_identity']);
+    final secureMode = _asMap(map['secure_mode']);
     final flags = _asMap(map['flags']);
     final peers = _asList(map['peer']);
     final proxies = _asList(map['proxy_network']);
     final forwards = _asList(map['port_forward']);
     final vpn = _asMap(map['vpn_portal_config']);
+    final muvMap = _asMap(map['muv']);
 
-    return InstanceTomlConfig(
+    final config = InstanceTomlConfig(
       instanceName: _str(map['instance_name'], 'default'),
       hostname: _str(map['hostname'], ''),
       dhcp: _bool(map['dhcp'], false),
@@ -193,7 +353,18 @@ class InstanceTomlConfig {
       stunServers: _stringList(map['stun_servers'], const []),
       stunServersV6: _stringList(map['stun_servers_v6'], const []),
       networkName: _str(identity['network_name'], 'astral'),
-      networkSecret: _str(identity['network_secret'], 'astral'),
+      // 凭据模式下 TOML 不含 network_secret，这里必须保留「空」而不是补成默认值，
+      // 否则保存一次就会把 astral 写进 TierClient 网络配置里。
+      networkSecret: identity.containsKey('network_secret')
+          ? _str(identity['network_secret'], '')
+          : 'astral',
+      // 只要带了密钥就视为启用安全模式：手写/旧版配置可能没有 enabled 字段，
+      // 若按 false 处理，保存一次就会把 private_key 丢掉。
+      secureModeEnabled: _bool(secureMode['enabled'], false) ||
+          _str(secureMode['local_private_key'], '').trim().isNotEmpty ||
+          _str(secureMode['local_public_key'], '').trim().isNotEmpty,
+      localPrivateKey: _str(secureMode['local_private_key'], ''),
+      localPublicKey: _str(secureMode['local_public_key'], ''),
       peerUris: [
         for (final p in peers) _str(_asMap(p)['uri'], ''),
       ].where((u) => u.isNotEmpty).toList(),
@@ -254,6 +425,74 @@ class InstanceTomlConfig {
       disableRelayData: _bool(flags['disable_relay_data'], false),
       enableUdpBroadcastRelay: _bool(flags['enable_udp_broadcast_relay'], false),
     );
+    config.muv = MuvInstanceMeta.fromMap(muvMap);
+    config.preservedToml = _preserveUnknown(source);
+    return config;
+  }
+
+  /// 与 [muv] 配套：链式设置来源元数据。
+  InstanceTomlConfig withMuv(MuvInstanceMeta meta) {
+    muv = meta;
+    return this;
+  }
+
+  /// Astral 原生结构已知的顶层标量键。
+  static const _knownTopLevel = <String>{
+    'instance_name',
+    'hostname',
+    'dhcp',
+    'ipv4',
+    'ipv6',
+    'listeners',
+    'mapped_listeners',
+    'exit_nodes',
+    'routes',
+    'socks5_proxy',
+    'tcp_whitelist',
+    'udp_whitelist',
+    'stun_servers',
+    'stun_servers_v6',
+  };
+
+  /// Astral 原生结构 + MUV 附加表的已知段名。
+  static const _knownSections = <String>{
+    'network_identity',
+    'secure_mode',
+    'peer',
+    'proxy_network',
+    'port_forward',
+    'vpn_portal_config',
+    'flags',
+    'muv',
+  };
+
+  /// 抽取未知段落和未知顶层键的原文，保证保存时不被丢弃。
+  static String _preserveUnknown(String source) {
+    final headerRe = RegExp(r'^\[\[?\s*([A-Za-z0-9_.\-]+)\s*\]\]?$');
+    final out = <String>[];
+    String? section;
+    var keeping = false;
+    for (final raw in source.split(RegExp(r'\r?\n'))) {
+      final line = raw.trimRight();
+      final trimmed = line.trim();
+      final header = headerRe.firstMatch(trimmed);
+      if (header != null) {
+        section = header.group(1)!.split('.').first;
+        keeping = !_knownSections.contains(section);
+        if (keeping) out.add(line);
+        continue;
+      }
+      if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+      if (section == null) {
+        final eq = trimmed.indexOf('=');
+        if (eq <= 0) continue;
+        final key = trimmed.substring(0, eq).trim();
+        if (!_knownTopLevel.contains(key)) out.add(line);
+        continue;
+      }
+      if (keeping) out.add(line);
+    }
+    return out.join('\n').trim();
   }
 
   /// 生成稳定、可读的 TOML（保存时覆盖整文件）。
@@ -290,8 +529,24 @@ class InstanceTomlConfig {
     buf.writeln();
     buf.writeln('[network_identity]');
     buf.writeln('network_name = ${_q(networkName.trim())}');
-    buf.writeln('network_secret = ${_q(networkSecret)}');
+    if (networkSecret.trim().isNotEmpty) {
+      buf.writeln('network_secret = ${_q(networkSecret.trim())}');
+    }
     buf.writeln();
+
+    if (secureModeEnabled) {
+      buf.writeln('[secure_mode]');
+      buf.writeln('enabled = true');
+      final priv = localPrivateKey.trim();
+      if (priv.isNotEmpty) {
+        buf.writeln('local_private_key = ${_q(priv)}');
+      }
+      final pub = localPublicKey.trim();
+      if (pub.isNotEmpty) {
+        buf.writeln('local_public_key = ${_q(pub)}');
+      }
+      buf.writeln();
+    }
 
     for (final uri in peerUris.map((e) => e.trim()).where((e) => e.isNotEmpty)) {
       buf.writeln('[[peer]]');
@@ -386,6 +641,19 @@ class InstanceTomlConfig {
     buf.writeln('disable_upnp = $disableUpnp');
     buf.writeln('disable_relay_data = $disableRelayData');
     buf.writeln('enable_udp_broadcast_relay = $enableUdpBroadcastRelay');
+    // 附加字段写在实例自己的文件里，紧随 Astral 原生字段之后。
+    final muvBlock = muv.toTomlBlock();
+    if (muvBlock.isNotEmpty) {
+      buf.writeln();
+      buf.write(muvBlock);
+    }
+    final preserved = preservedToml.trim();
+    if (preserved.isNotEmpty) {
+      buf.writeln();
+      buf.writeln('# 以下为文件中未被 Astral/MUV 识别的字段，保存时原样保留');
+      buf.write(preserved);
+      buf.writeln();
+    }
     return buf.toString();
   }
 

@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:astral/config/app_dimensions.dart';
 import 'package:astral/config/app_theme_id.dart';
@@ -77,7 +77,7 @@ class SettingsPage extends StatelessWidget {
                     return SwitchListTile(
                       secondary: const Icon(Icons.power_settings_new_outlined),
                       title: const Text('登录时启动'),
-                      subtitle: const Text('登录 Windows 后自动打开 Astral'),
+                      subtitle: const Text('登录 Windows 后自动打开 TierClient'),
                       value: settingsState.launchAtStartup.value,
                       onChanged: (v) =>
                           _setLaunchAtStartup(context, settingsState, v),
@@ -156,7 +156,7 @@ class SettingsPage extends StatelessWidget {
           items: [
             AstralSettingItem(
               icon: Icons.info_outline_rounded,
-              label: '关于 Astral',
+              label: '关于 TierClient',
               subtitle: '版本与更新',
               onTap: () => _openSubpage(page: const AboutPage(), title: '关于'),
             ),

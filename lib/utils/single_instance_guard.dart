@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -36,19 +36,19 @@ class SingleInstanceGuard {
       final base = Platform.environment['LOCALAPPDATA'] ??
           Platform.environment['APPDATA'] ??
           Directory.systemTemp.path;
-      return p.join(base, 'AstralNext', 'single_instance.lock');
+      return p.join(base, 'TierClient', 'single_instance.lock');
     }
     final home = Platform.environment['HOME'];
     if (home != null && home.isNotEmpty) {
-      return p.join(home, '.astralnext', 'single_instance.lock');
+      return p.join(home, '.tierclient', 'single_instance.lock');
     }
-    return p.join(Directory.systemTemp.path, 'astral.single_instance.lock');
+    return p.join(Directory.systemTemp.path, 'tierclient.single_instance.lock');
   }
 
   static Future<void> _activateExisting() async {
     if (Platform.isMacOS) {
       try {
-        await Process.run('open', ['-a', 'Astral']);
+        await Process.run('open', ['-a', 'TierClient']);
       } catch (_) {}
     }
   }

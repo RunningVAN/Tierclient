@@ -2,13 +2,19 @@ import 'dart:async';
 
 import 'package:astral/config/app_dimensions.dart';
 import 'package:astral/config/theme.dart';
+import 'package:astral/data/models/instance_toml_config.dart';
 import 'package:astral/data/services/instance_catalog_service.dart';
 import 'package:astral/data/services/instance_connection_service.dart';
+import 'package:astral/data/services/log_service.dart';
+import 'package:astral/data/tierhub/tierhub_instance_service.dart';
+import 'package:astral/data/state/tierhub_state.dart';
 import 'package:astral/di.dart';
 import 'package:astral/data/state/instance_runtime_store.dart';
 import 'package:astral/ui/pages/configs_dialogs.dart';
 import 'package:astral/ui/pages/instance_logs_page.dart';
 import 'package:astral/ui/pages/instance_peers_page.dart';
+import 'package:astral/ui/pages/instances_add_dialogs.dart';
+import 'package:astral/ui/pages/tierhub_account_panel.dart';
 import 'package:astral/ui/shell/shell_content_controller.dart';
 import 'package:astral/ui/widgets/astral_confirm_dialog.dart';
 import 'package:astral/ui/widgets/astral_snack.dart';
@@ -30,6 +36,7 @@ class _InstancesPageState extends State<InstancesPage> {
   late final InstanceCatalogService _catalogService;
   late final InstanceConnectionService _connectionService;
   late final InstanceRuntimeStore _runtimeStore;
+  late final TierhubInstanceService _tierhubInstanceService;
   Future<InstanceCatalogSnapshot>? _snapshotFuture;
   InstanceCatalogSnapshot? _cachedSnapshot;
 
@@ -39,6 +46,8 @@ class _InstancesPageState extends State<InstancesPage> {
     _catalogService = getIt<InstanceCatalogService>();
     _connectionService = getIt<InstanceConnectionService>();
     _runtimeStore = getIt<InstanceRuntimeStore>();
+    _tierhubInstanceService =
+        TierhubInstanceService(_catalogService, getIt<LogService>());
     _reload();
   }
 
@@ -84,6 +93,85 @@ class _InstancesPageState extends State<InstancesPage> {
     } catch (e) {
       _showMessage('创建失败：$e');
     }
+  }
+
+  /// 唯一的凭据入口：无论是手填凭据还是账户签发，都落到同一个实例体系，
+  /// 只是实例文件里的 `[muv].source` 不同，列表不因此拆分类。
+  Future<void> _addCredentialInstanceEntry() async {
+    final source = await showCredentialInstanceSourceDialog(context);
+    if (source == null) return;
+    switch (source) {
+      case CredentialInstanceSource.manual:
+        await _addCredentialInstance();
+      case CredentialInstanceSource.tierhubAccount:
+        await _addTierhubAccountInstance();
+    }
+  }
+
+  /// 手动填写凭据，直接生成一个实例。
+  Future<void> _addCredentialInstance() async {
+    final input = await showCredentialInstanceDialog(context);
+    if (input == null) return;
+    try {
+      final result = await _tierhubInstanceService
+          .createManualCredentialInstance(
+            name: input.name,
+            networkName: input.networkName,
+            secret: input.secret,
+            devName: input.devName,
+            peerUris: input.peerUris,
+            dhcp: input.dhcp,
+          );
+      _showMessage(
+        '已添加实例「${result.instanceName}」（${result.networkName}）',
+      );
+      _reload();
+    } catch (e) {
+      _showMessage('添加失败：$e');
+    }
+  }
+
+  /// TierHub 账户登录后自动签发凭据，落地为一个实例。
+  /// 每添加一个账户即多一个实例，可同时入网。
+  Future<void> _addTierhubAccountInstance() async {
+    // 账户面板里已登录的账号直接预填，避免重复输入。
+    final account = getIt<TierhubState>();
+    final ep = account.ep;
+    final input = await showTierhubAccountInstanceDialog(
+      context,
+      initialServerBaseUrl: ep.serverBaseUrl,
+      initialApiPrefix: ep.apiPrefix,
+      initialUsername: account.user.value?.username ?? '',
+    );
+    if (input == null) return;
+    _showMessage('正在登录并签发凭据…');
+    try {
+      final result = await _tierhubInstanceService.createAccountInstance(
+        name: input.name,
+        serverBaseUrl: input.serverBaseUrl,
+        apiPrefix: input.apiPrefix,
+        username: input.username,
+        password: input.password,
+        networkName: input.networkName,
+      );
+      final expiry = result.expiresAt == null
+          ? ''
+          : '，凭据有效期至 ${_formatTime(result.expiresAt!)}';
+      _showMessage(
+        '已添加实例「${result.instanceName}」'
+        '（${result.networkName}，${result.credentialLabel}$expiry）',
+      );
+      _reload();
+    } catch (e) {
+      _showMessage('添加失败：$e');
+    }
+  }
+
+  String _formatTime(DateTime time) {
+    final t = time.toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${t.year}-${two(t.month)}-${two(t.day)} '
+        '${two(t.hour)}:${two(t.minute)}';
   }
 
   Future<void> _deleteInstance(InstanceCatalogItem item) async {
@@ -144,6 +232,14 @@ class _InstancesPageState extends State<InstancesPage> {
     }
     final note = _connectionService.consumeLastStartNote();
     _showMessage(note ?? '已启动: ${item.name}');
+  }
+
+  /// 账户不是独立分类：它是实例体系的附属面板，只负责签发凭据。
+  void _openAccountPanel() {
+    getIt<ShellContentController>().showOverlay(
+      content: const TierhubAccountPanel(),
+      title: 'TierHub 账户',
+    );
   }
 
   void _openConfig(InstanceCatalogItem item) {
@@ -280,6 +376,20 @@ class _InstancesPageState extends State<InstancesPage> {
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
+                    tooltip: '添加凭据实例',
+                    onPressed: _addCredentialInstanceEntry,
+                    style: headerActionStyle,
+                    icon: const Icon(Icons.vpn_key_outlined),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    tooltip: 'TierHub 账户',
+                    onPressed: _openAccountPanel,
+                    style: headerActionStyle,
+                    icon: const Icon(Icons.person_outline_rounded),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
                     tooltip: '刷新',
                     onPressed: _refresh,
                     style: headerActionStyle,
@@ -312,10 +422,22 @@ class _InstancesPageState extends State<InstancesPage> {
                             ),
                             const SizedBox(height: 16),
                             Center(
-                              child: FilledButton.icon(
-                                onPressed: _createInstance,
-                                icon: const Icon(Icons.add),
-                                label: const Text('新建实例'),
+                              child: Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: _createInstance,
+                                    icon: const Icon(Icons.add),
+                                    label: const Text('新建实例'),
+                                  ),
+                                  FilledButton.tonalIcon(
+                                    onPressed: _addCredentialInstanceEntry,
+                                    icon: const Icon(Icons.vpn_key_outlined),
+                                    label: const Text('添加凭据实例'),
+                                  ),
+                                ],
                               ),
                             ),
                           ],

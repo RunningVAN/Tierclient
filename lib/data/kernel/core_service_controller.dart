@@ -294,6 +294,14 @@ class CoreServiceController {
     if (binary == null) return false;
     await _host.ensureRuntimeSidecars(nearProgram: binary);
 
+    // TierClient 独占：只管理自己拉起的临时内核进程，绝不触碰系统服务，
+    // 以免与原生 Astral 的 dev.Astral.astral-core 服务互相接管。
+    if (CoreHost.detachedOnly) {
+      await _host.spawnDetached(binary: binary);
+      _log.info(_module, 'TierClient 独立内核已拉起: $binary');
+      return true;
+    }
+
     final installState = await _host.queryInstallState();
     switch (installState) {
       case CoreInstallState.running:

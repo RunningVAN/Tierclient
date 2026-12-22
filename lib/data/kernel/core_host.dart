@@ -55,7 +55,20 @@ class CoreHost {
   static const serviceGeneration = 'core-v2';
 
   /// 本机 JSON-RPC 监听地址。
-  static const listenAddress = '127.0.0.1:50051';
+  ///
+  /// TierClient 与原生 Astral 视为两个独立软件，必须各自占用独立端口：
+  /// Astral 固定使用 50051，TierClient 使用 50052，二者可同时运行互不抢占。
+  static const listenAddress = '127.0.0.1:50052';
+
+  /// UDP 服务发现使用的广播端口（Astral 为 50050）。
+  static const discoverPort = 50053;
+
+  /// TierClient 独占内核进程，不安装/不接管系统服务。
+  ///
+  /// astral-core 的服务名在二进制内固定（dev.Astral.astral-core），若 TierClient
+  /// 复用服务模式，会与原生 Astral 的同名服务互相覆盖；因此这里强制走
+  /// 「随客户端携带的内核 + 独立端口 + 独立数据目录」的临时进程模式。
+  static const bool detachedOnly = true;
 
   static const windowsSidecars = ['wintun.dll', 'Packet.dll'];
 
@@ -67,10 +80,10 @@ class CoreHost {
 
   String dataRoot() {
     if (Platform.isWindows) {
-      // 与 astral-core `config::paths::discover()` 对齐：C:\ProgramData\nextAstral
+      // TierClient 独占数据目录，避免与原生 Astral（nextAstral）共享实例配置。
       final programData =
           Platform.environment['PROGRAMDATA'] ?? r'C:\ProgramData';
-      return p.join(programData, 'nextAstral');
+      return p.join(programData, 'TierClient');
     }
     if (Platform.isMacOS) {
       final home = Platform.environment['HOME'] ?? '';
@@ -95,10 +108,10 @@ class CoreHost {
   /// 与 astral-core `layout::default_install_root` 对齐。
   String defaultInstallRoot() {
     if (Platform.isWindows) {
-      // 与 astral-core `layout::default_install_root()` 对齐：C:\Program Files\nextAstral
+      // TierClient 独立安装根，避免覆盖原生 Astral 的 C:\Program Files\nextAstral。
       final programFiles =
           Platform.environment['PROGRAMFILES'] ?? r'C:\Program Files';
-      return p.join(programFiles, 'nextAstral');
+      return p.join(programFiles, 'TierClient');
     }
     if (Platform.isMacOS) {
       final home = Platform.environment['HOME'] ?? '';

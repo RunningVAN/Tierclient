@@ -173,6 +173,24 @@ class _InstanceCardState extends State<_InstanceCard> {
                       fontSize: 12,
                     ),
                   ),
+                  // 来源是实例文件里的 [muv] 字段，只作徽标提示，不参与分类。
+                  if (widget.item.meta.isCredential) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        _OriginBadge(meta: widget.item.meta),
+                        const SizedBox(width: 6),
+                        if (widget.item.meta.isExpired)
+                          Text(
+                            '凭据已过期',
+                            style: TextStyle(
+                              color: palette.error,
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -300,6 +318,31 @@ class _MoreMenu extends StatelessWidget {
 }
 
 enum _InstanceAction { config, logs, delete }
+
+/// 实例来源徽标：读实例文件 `[muv].source`，只是同一列表里的一行附加信息。
+class _OriginBadge extends StatelessWidget {
+  const _OriginBadge({required this.meta});
+
+  final MuvInstanceMeta meta;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.astralPalette;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: palette.accentMuted,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        meta.sourceLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: palette.accent, fontSize: 10.5),
+      ),
+    );
+  }
+}
 
 class _UptimeLabel extends StatefulWidget {
   final DateTime startedAt;

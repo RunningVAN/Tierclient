@@ -72,7 +72,7 @@ class ServiceKernelEngine implements KernelEngine {
     try {
       sock = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
       final target = InternetAddress.loopbackIPv4;
-      sock.send('ASTRAL_DISCOVER'.codeUnits, target, 50050);
+      sock.send('ASTRAL_DISCOVER'.codeUnits, target, CoreHost.discoverPort);
       final result = await sock.timeout(const Duration(milliseconds: 500)).firstWhere(
         (e) => e == RawSocketEvent.read,
       );

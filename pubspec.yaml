@@ -1,5 +1,5 @@
-name: astral
-description: "Astral"
+﻿name: astral
+description: "TierClient 通用组网客户端（基于 Astral 构建）"
 publish_to: 'none'
 
 version: 1.0.12

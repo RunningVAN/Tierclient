@@ -15,6 +15,12 @@ import 'package:astral/data/services/platform_path_service.dart';
 import 'package:astral/data/services/toml_config_service.dart';
 import 'package:astral/data/services/update_service.dart';
 import 'package:astral/data/services/vpn_manager.dart';
+import 'package:astral/data/state/tierhub_state.dart';
+import 'package:astral/data/state/tierhub_client_state.dart';
+import 'package:astral/data/tierhub/tierhub_api.dart';
+import 'package:astral/data/tierhub/tierhub_client_api.dart';
+import 'package:astral/data/tierhub/tierhub_store.dart';
+import 'package:astral/data/tierhub/tierhub_client_store.dart';
 import 'package:astral/data/state/settings_state.dart';
 import 'package:astral/data/state/theme_reveal_state.dart';
 import 'package:astral/data/state/update_state.dart';
@@ -116,6 +122,37 @@ Future<void> setupDI() async {
   getIt<UpdateState>().loadFromPersistence();
   getIt.registerLazySingleton<UpdateService>(
     () => UpdateService(getIt<UpdateState>()),
+  );
+
+  // ---- 账户 / 凭据层（唯一一套）----
+  // 账户只用于签发凭据；签发结果是实例目录里的普通 TOML 文件。
+  // 不再注册 MuvState / MuvSessionStore 这类并行状态层：
+  // 入网启停一律走实例页 → InstanceConnectionService。
+  // TierClient 主路径：TierHub 账号自动入网 + 手动配置自有网络。
+  // 端点参数 / 登录态落盘于 <配置目录>/tierhub/session.json。
+  getIt.registerLazySingleton<TierhubApi>(() => TierhubApi(getIt<LogService>()));
+  getIt.registerLazySingleton<TierhubStore>(
+    () => TierhubStore(getIt<PlatformPathService>()),
+  );
+  getIt.registerLazySingleton<TierhubClientApi>(
+    () => TierhubClientApi(getIt<LogService>()),
+  );
+  getIt.registerLazySingleton<TierhubClientStore>(
+    () => TierhubClientStore(getIt<PlatformPathService>()),
+  );
+  getIt.registerLazySingleton<TierhubClientState>(
+    () => TierhubClientState(
+      getIt<TierhubClientApi>(),
+      getIt<TierhubClientStore>(),
+      getIt<LogService>(),
+    ),
+  );
+  getIt.registerLazySingleton<TierhubState>(
+    () => TierhubState(
+      api: getIt<TierhubApi>(),
+      store: getIt<TierhubStore>(),
+      log: getIt<LogService>(),
+    ),
   );
 
   getIt.registerLazySingleton<ShellNavigationController>(

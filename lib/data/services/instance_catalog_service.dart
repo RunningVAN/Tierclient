@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:astral/data/models/instance_toml_config.dart';
 import 'package:astral/data/services/platform_path_service.dart';
 import 'package:astral/data/services/toml_config_service.dart';
 import 'package:path/path.dart' as p;
@@ -18,12 +19,25 @@ class InstanceCatalogItem {
   final String fileName;
   final String relativePath;
 
+  /// 实例 TOML 里的 `[muv]` 附加字段（来源/账户/凭据时效）。
+  ///
+  /// 与 Astral 原生字段同处一个实例文件，不是第二套实例身份；
+  /// 原生实例该字段全空。
+  final MuvInstanceMeta? muv;
+
   const InstanceCatalogItem({
     required this.path,
     required this.name,
     required this.fileName,
     required this.relativePath,
+    this.muv,
   });
+
+  /// 元数据（永不为 null，便于 UI 直接用）。
+  MuvInstanceMeta get meta => muv ?? MuvInstanceMeta();
+
+  /// 来源标签：原生 / 手动凭据 / 账户 · 用户名。
+  String get originLabel => meta.sourceLabel;
 }
 
 /// 本机实例配置目录。
@@ -188,6 +202,7 @@ class InstanceCatalogService {
           name: displayName,
           fileName: basename(entity.path),
           relativePath: _relativePath(rootPath, entity.path),
+          muv: await _readMuvMeta(entity),
         ),
       );
     }
@@ -196,6 +211,18 @@ class InstanceCatalogService {
           a.relativePath.toLowerCase().compareTo(b.relativePath.toLowerCase()),
     );
     return InstanceCatalogSnapshot(rootPath: rootPath, items: items);
+  }
+
+  /// 读取实例文件里的 `[muv]` 附加字段；解析失败按原生实例处理，不影响列表。
+  Future<MuvInstanceMeta?> _readMuvMeta(File file) async {
+    try {
+      final text = await file.readAsString();
+      if (!text.contains('[muv]')) return null;
+      final meta = InstanceTomlConfig.fromToml(text).muv;
+      return meta.isEmpty ? null : meta;
+    } catch (_) {
+      return null;
+    }
   }
 
   String _relativePath(String rootPath, String fullPath) {

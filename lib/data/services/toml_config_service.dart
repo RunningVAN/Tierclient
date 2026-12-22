@@ -1,4 +1,5 @@
 /// TOML 默认模板与轻量读取。
+library;
 import 'package:astral/data/models/instance_toml_config.dart';
 
 class TomlConfigService {

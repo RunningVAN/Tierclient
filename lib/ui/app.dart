@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 
 import 'package:astral/config/theme.dart';
@@ -52,7 +52,7 @@ class _AstralAppState extends State<AstralApp> with WidgetsBindingObserver {
       final theme = AstralTheme.build(settingsState.appThemeId.value);
 
       return MaterialApp(
-        title: 'Astral',
+        title: 'TierClient',
         debugShowCheckedModeBanner: false,
         theme: theme,
         themeAnimationDuration: AppThemeAnimation.duration,

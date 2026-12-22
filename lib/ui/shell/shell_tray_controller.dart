@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -18,19 +18,19 @@ class ShellTrayController {
       iconPath = await _ensureTrayIconFile(
         preferredAssetPath: 'assets/icon.ico',
         fallbackAssetPath: 'assets/logo.png',
-        outputFileName: 'astral_tray_icon',
+        outputFileName: 'muv_tray_icon',
       );
     } else {
       iconPath = await _ensureTrayIconFile(
         preferredAssetPath: 'assets/logo.png',
         fallbackAssetPath: 'assets/logo.png',
-        outputFileName: 'astral_tray_icon',
+        outputFileName: 'muv_tray_icon',
       );
     }
 
     await _tray.setIcon(iconPath);
     if (!Platform.isLinux) {
-      await _tray.setToolTip('Astral');
+      await _tray.setToolTip('TierClient');
     }
     await _tray.setContextMenu(
       Menu(

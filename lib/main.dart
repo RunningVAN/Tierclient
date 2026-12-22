@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:astral/data/services/windows_startup_launch.dart';
@@ -21,10 +21,11 @@ Future<void> main() async {
     await windowManager.ensureInitialized();
 
     const windowOptions = WindowOptions(
-      size: Size(940, 560),
+      size: Size(1040, 680),
       center: true,
       backgroundColor: Colors.transparent,
       skipTaskbar: false,
+      title: 'TierClient 客户端',
       titleBarStyle: TitleBarStyle.hidden,
     );
     await windowManager.waitUntilReadyToShow(windowOptions);

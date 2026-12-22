@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:astral/config/constants.dart';
 import 'package:astral/data/state/update_state.dart';
@@ -45,7 +45,7 @@ class UpdateService {
           _showMessageDialog(
             context,
             '检查更新失败',
-            '无法从 GitHub 获取 Astral 发布信息，请稍后重试或手动打开 Releases 页面。',
+            '无法从 GitHub 获取 TierClient 发布信息，请稍后重试或手动打开 Releases 页面。',
           );
         }
         return;
@@ -110,7 +110,7 @@ class UpdateService {
             Uri.parse(url),
             headers: {
               'Accept': 'application/vnd.github.v3+json',
-              'User-Agent': 'astral',
+              'User-Agent': 'tierclient',
             },
           )
           .timeout(_requestTimeout);

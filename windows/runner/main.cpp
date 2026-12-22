@@ -28,7 +28,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Window::Point origin(10, 10);
   // Initial size matches lib/main.dart WindowOptions to avoid startup flicker.
   Win32Window::Size size(940, 560);
-  if (!window.Create(L"astral", origin, size)) {
+  if (!window.Create(L"MUV", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

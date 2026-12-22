@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 class PlatformPathService {
   /// 配置目录，可选子目录。
   ///
-  /// Windows 上使用系统级共享目录 `C:\ProgramData\nextAstral`，
+  /// Windows 上使用 TierClient 独占目录 `C:\ProgramData\TierClient`，
   /// 与 astral-core 服务端 `config::paths::discover()` 对齐，
   /// 保证 LocalSystem 服务可读写实例配置。
   /// 其它平台沿用应用支持目录。
@@ -20,7 +20,7 @@ class PlatformPathService {
     if (Platform.isWindows) {
       final programData =
           Platform.environment['PROGRAMDATA'] ?? r'C:\ProgramData';
-      return Directory(p.join(programData, 'nextAstral'));
+      return Directory(p.join(programData, 'TierClient'));
     }
     return getApplicationSupportDirectory();
   }

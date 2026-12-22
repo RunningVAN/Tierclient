@@ -1,4 +1,4 @@
-import 'package:astral/config/app_dimensions.dart';
+﻿import 'package:astral/config/app_dimensions.dart';
 import 'package:astral/config/constants.dart';
 import 'package:astral/di.dart';
 import 'package:astral/data/state/update_state.dart';
@@ -60,7 +60,7 @@ class _AboutPageState extends State<AboutPage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Astral',
+                  'TierClient',
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 4),
@@ -105,7 +105,7 @@ class _AboutPageState extends State<AboutPage> {
                 }),
                 const SizedBox(height: 4),
                 Text(
-                  '虚拟网络管理客户端',
+                  'TierClient 通用组网客户端',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -141,7 +141,7 @@ class _AboutPageState extends State<AboutPage> {
               ListTile(
                 leading: const Icon(Icons.link_outlined),
                 title: const Text('GitHub'),
-                subtitle: const Text('AstralNext/Astral'),
+                subtitle: const Text('RunningVAN/Tier-client'),
                 trailing: const Icon(Icons.open_in_new, size: 18),
                 onTap: () => _launchUrl(AppConstants.githubRepoPage),
               ),
@@ -149,7 +149,7 @@ class _AboutPageState extends State<AboutPage> {
               ListTile(
                 leading: const Icon(Icons.bug_report_outlined),
                 title: const Text('反馈问题'),
-                subtitle: const Text('Astral Issues'),
+                subtitle: const Text('TierClient Issues'),
                 trailing: const Icon(Icons.open_in_new, size: 18),
                 onTap: () => _launchUrl(AppConstants.githubIssuesPage),
               ),

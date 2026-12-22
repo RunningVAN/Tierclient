@@ -8,6 +8,10 @@ import 'package:astral/data/services/toml_config_service.dart';
 import 'package:astral/data/services/vpn_manager.dart';
 import 'package:astral/data/state/instance_runtime_store.dart';
 import 'package:get_it/get_it.dart';
+import 'package:astral/data/state/tierhub_client_state.dart';
+import 'package:astral/data/state/tierhub_state.dart';
+import 'package:astral/data/tierhub/tierhub_client_models.dart';
+import 'package:astral/data/tierhub/tierhub_client_toml.dart';
 
 /// 实例启停：全局串行；Android 同时只跑一个实例。
 class InstanceConnectionService {
@@ -122,12 +126,51 @@ class InstanceConnectionService {
     });
   }
 
+  /// 连接前确保 TierHub 凭据有效：需要续期时自动换新并改写实例 TOML。
+  ///
+  /// 返回本次真正要启动的 TOML 内容（未登录、关闭自动续期或凭据仍可用时原样返回）。
+  Future<String> _ensureCredentialBeforeConnect(
+    String path,
+    String configToml,
+  ) async {
+    if (!GetIt.I.isRegistered<TierhubClientState>()) return configToml;
+    if (!GetIt.I.isRegistered<TierhubState>()) return configToml;
+    final client = GetIt.I<TierhubClientState>();
+    if (!client.isSignedIn) return configToml;
+    final TierhubEnsureResult? result;
+    try {
+      result = await client.ensureCredentialBeforeConnect(
+        GetIt.I<TierhubState>().endpoints.value,
+      );
+    } catch (e) {
+      _log.warn(_module, '连接前凭据保障异常，按原配置启动: $e', instancePath: path);
+      return configToml;
+    }
+    if (result == null || result.isReuse) return configToml;
+    final secret = result.secret.trim();
+    if (secret.isEmpty) return configToml;
+    final patched = applyCredentialToToml(configToml, secret);
+    if (patched == configToml) return configToml;
+    try {
+      await GetIt.I<InstanceCatalogService>().writeToml(path, patched);
+      _log.info(
+        _module,
+        '连接前已刷新 TierHub 凭据（${result.action}）并更新实例配置',
+        instancePath: path,
+      );
+    } catch (e) {
+      _log.warn(_module, '连接前写回新凭据失败，本次内存生效: $e', instancePath: path);
+    }
+    return patched;
+  }
+
   Future<bool> _start({
     required String path,
     required String configToml,
     String? name,
   }) async {
     _lastStartNote = null;
+    var toml = await _ensureCredentialBeforeConnect(path, configToml);
     if (_runtimeStore.isRunning(path) || _runtimeStore.isStarting(path)) {
       return false;
     }
@@ -150,7 +193,7 @@ class InstanceConnectionService {
         return false;
       }
 
-      final launched = await _launch(path, configToml, name);
+      final launched = await _launch(path, toml, name);
       if (launched == null) return false;
 
       _runtimeStore.setRunning(
@@ -162,7 +205,7 @@ class InstanceConnectionService {
 
       if (vpn != null) {
         final epoch = _vpnEpoch;
-        final vpnOk = await _attachVpn(path, launched.id, configToml, epoch);
+        final vpnOk = await _attachVpn(path, launched.id, toml, epoch);
         // 仅「需要挂 TUN 却失败」才停实例；无静态 IP 时故意跳过 VPN，实例继续跑。
         if (!vpnOk &&
             epoch == _vpnEpoch &&

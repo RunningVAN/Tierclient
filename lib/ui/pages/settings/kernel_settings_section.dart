@@ -126,7 +126,7 @@ class _KernelSettingsSectionState extends State<KernelSettingsSection> {
                           : Icons.pause_circle_outline)
                     : Icons.cloud_off_outlined,
               ),
-              title: const Text('Astral 后台内核'),
+              title: const Text('TierClient 后台内核'),
               subtitle: Text(status),
             ),
             const AstralSettingsDivider(),

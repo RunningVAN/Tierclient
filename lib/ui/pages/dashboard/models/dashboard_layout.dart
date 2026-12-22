@@ -112,6 +112,9 @@ class DashboardLayout {
 
   static const peerInfoType = 'peer_info';
 
+  /// TierClient 只有唯一实例，所有卡片都只服务于它，因此不再允许添加多张。
+  /// 可重复卡：同一类型可以存在多张，靠 `instancePath` 区分绑定哪个实例。
+  /// 节点信息卡必须可重复——MUV 支持多个实例同时入网，一张卡只看一个实例。
   static bool allowsMultiple(String type) => type == peerInfoType;
 
   /// 全部可选卡片（添加面板用）。装饰卡已移除（hitokoto/tips/today）。

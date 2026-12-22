@@ -1,4 +1,4 @@
-// Microsoft Visual C++ generated resource script.
+﻿// Microsoft Visual C++ generated resource script.
 //
 #pragma code_page(65001)
 #include "resource.h"
@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "AstralNext" "\0"
-            VALUE "FileDescription", "astral" "\0"
+            VALUE "CompanyName", "TierClient" "\0"
+            VALUE "FileDescription", "TierClient" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "astral" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 AstralNext. All rights reserved." "\0"
-            VALUE "OriginalFilename", "astral.exe" "\0"
-            VALUE "ProductName", "astral" "\0"
+            VALUE "InternalName", "tierclient" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 TierClient. All rights reserved." "\0"
+            VALUE "OriginalFilename", "tierclient.exe" "\0"
+            VALUE "ProductName", "TierClient" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

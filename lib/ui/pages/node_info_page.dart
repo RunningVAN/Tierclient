@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:astral/config/app_dimensions.dart';
 import 'package:astral/config/theme.dart';
@@ -260,7 +260,7 @@ class _NodeInfoEmpty extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '到实例页启动后，这里会列出主机名、IP 和延迟',
+              '到 TierClient 页连接网络后，这里会列出主机名、IP 和延迟。',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: scheme.onSurfaceVariant,
@@ -271,11 +271,11 @@ class _NodeInfoEmpty extends StatelessWidget {
             FilledButton.tonalIcon(
               onPressed: () {
                 getIt<ShellNavigationController>().navigateTo(
-                  ShellTab.instances,
+                  ShellTab.muv,
                 );
               },
-              icon: const Icon(Icons.developer_board_outlined),
-              label: const Text('去实例页'),
+              icon: const Icon(Icons.hub_outlined),
+              label: const Text('去 TierClient 页'),
             ),
           ],
         ),

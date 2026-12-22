@@ -14,6 +14,7 @@ import 'package:astral/data/state/instance_runtime_store.dart';
 import 'package:astral/ui/pages/dashboard_page.dart';
 import 'package:astral/ui/pages/instances_page.dart';
 import 'package:astral/ui/pages/node_info_page.dart';
+import 'package:astral/data/state/tierhub_state.dart';
 import 'package:astral/ui/pages/settings_page.dart';
 import 'package:astral/ui/shell/shell_content_controller.dart';
 import 'package:astral/ui/shell/shell_navigation_controller.dart';
@@ -26,6 +27,7 @@ import 'package:astral/ui/widgets/shell_tab_pane.dart';
 import 'package:flutter/material.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:astral/data/state/tierhub_client_state.dart';
 
 class Shell extends StatefulWidget {
   const Shell({super.key});
@@ -48,16 +50,13 @@ class _ShellState extends State<Shell> with WindowListener, TrayListener {
     _contentController = getIt<ShellContentController>();
     _trayController = ShellTrayController(_trayManager);
 
+    // 顺序必须与 ShellTab 常量一致：实例 / 节点信息 / 面板 / 设置。
+    // MUV 不再单独占一个分类：所有网络都是实例目录里的原生 TOML 实例，
+    // 凭据来源只是实例文件里的 [muv] 字段，入口收敛在实例页内部。
     _navigationItems = [
       NavigationItem(
-        icon: Icons.dashboard_outlined,
-        activeIcon: Icons.dashboard,
-        label: '面板',
-        page: const DashboardPage(key: PageStorageKey('dashboard')),
-      ),
-      NavigationItem(
-        icon: Icons.developer_board_outlined,
-        activeIcon: Icons.developer_board,
+        icon: Icons.dns_outlined,
+        activeIcon: Icons.dns,
         label: '实例',
         page: const InstancesPage(key: PageStorageKey('instances')),
       ),
@@ -66,6 +65,12 @@ class _ShellState extends State<Shell> with WindowListener, TrayListener {
         activeIcon: Icons.lan,
         label: '节点信息',
         page: const NodeInfoPage(key: PageStorageKey('node-info')),
+      ),
+      NavigationItem(
+        icon: Icons.dashboard_outlined,
+        activeIcon: Icons.dashboard,
+        label: '面板',
+        page: const DashboardPage(key: PageStorageKey('dashboard')),
       ),
       NavigationItem(
         icon: Icons.settings_outlined,
@@ -95,6 +100,11 @@ class _ShellState extends State<Shell> with WindowListener, TrayListener {
         });
       }
     });
+
+    // TierClient：启动即恢复账户登录态与本地配置；不 await，避免阻塞界面启动。
+    // 入网不再走独立的 TierHub 会话流程，由实例页的原生实例负责启停。
+    unawaited(getIt<TierhubState>().bootstrap());
+    unawaited(getIt<TierhubClientState>().bootstrap());
 
     _setupDesktopCloseBehavior();
   }
@@ -188,11 +198,11 @@ class _ShellState extends State<Shell> with WindowListener, TrayListener {
   }
 
   /// 面板 / 实例 / 节点信息 / overlay：拉秒级流量与节点指标。
-  /// 切到设置只停指标采样，存活探测仍继续。
+  /// TierClient 与设置页不采样（TierClient 只管组网会话状态，设置页无需秒级指标）。
   void _syncNetworkPolling() {
     if (!getIt.isRegistered<InstanceRuntimeStore>()) return;
     final need =
-        _navController.selectedIndex <= ShellTab.nodeInfo ||
+        ShellTab.pollingTabs.contains(_navController.selectedIndex) ||
         _contentController.hasOverlay;
     getIt<InstanceRuntimeStore>().setPollingEnabled(need, forcePoll: need);
   }
@@ -270,7 +280,7 @@ class _ShellState extends State<Shell> with WindowListener, TrayListener {
                     if (_isDesktopPlatform)
                       ShellTitleBar(
                         height: 44,
-                        title: hasOverlay ? overlayTitle! : 'Astral',
+                        title: hasOverlay ? overlayTitle! : 'TierClient',
                         showBackButton: hasOverlay,
                         onBack: hasOverlay
                             ? () => unawaited(_handleOverlayBack())
