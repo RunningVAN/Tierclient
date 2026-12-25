@@ -101,14 +101,22 @@ class TierhubClientApi {
       final callback = await completer.future.timeout(loginTimeout);
       final error = (callback.queryParameters['error'] ?? '').trim();
       if (error.isNotEmpty) {
-        throw TierhubApiException('授权失败：$error', code: error);
+        throw TierhubApiException(
+          describeOAuthError(error, providerSlug),
+          code: error,
+        );
       }
       final code = (callback.queryParameters['code'] ?? '').trim();
       if (code.isEmpty) {
         throw TierhubApiException('授权回调缺少 code');
       }
       onStatus?.call('授权成功，正在换取通行令牌…');
-      return await exchangeCode(ep, code: code, clientName: clientName);
+      return await exchangeCode(
+        ep,
+        code: code,
+        clientName: clientName,
+        providerSlug: providerSlug,
+      );
     } on TimeoutException {
       throw TierhubApiException('授权超时（${loginTimeout.inMinutes} 分钟未完成）');
     } finally {
@@ -139,12 +147,56 @@ class TierhubClientApi {
     TierhubEndpoints ep, {
     required String code,
     required String clientName,
+    String providerSlug = defaultProviderSlug,
   }) {
     return _tokenRequest(ep, <String, dynamic>{
       'grant_type': 'authorization_code',
       'code': code,
       'client_name': clientName,
-    });
+    }, providerSlug: providerSlug);
+  }
+
+  /// 服务端启用的登录方式（`GET /auth/config` 的 `oauth_providers`）。
+  ///
+  /// 拉取失败时抛异常，由调用方决定回退策略；空列表表示服务端未配置任何
+  /// provider（此时登录必然返回 `provider_not_found`）。
+  Future<List<TierhubOAuthProvider>> fetchProviders(TierhubEndpoints ep) async {
+    final data = await _send(
+      ep,
+      'GET',
+      '/auth/config',
+      auth: false,
+      retryOn401: false,
+    );
+    final raw = data['oauth_providers'];
+    if (raw is! List) return const <TierhubOAuthProvider>[];
+    return raw
+        .whereType<Map>()
+        .map((Map e) => TierhubOAuthProvider.fromJson(
+              Map<String, dynamic>.from(e),
+            ))
+        .whereType<TierhubOAuthProvider>()
+        .toList(growable: false);
+  }
+
+  /// 把服务端回跳的 `error` 码翻成可执行的中文提示。
+  static String describeOAuthError(String code, String providerSlug) {
+    switch (code) {
+      case 'provider_not_found':
+        return '服务端未配置登录方式「$providerSlug」：请在服务端 config.toml 的 '
+            '[oauth.providers] 中增加该 provider 后重试';
+      case 'state_invalid':
+      case 'state_expired':
+        return '授权状态已失效（$code）：授权页停留过久或被重复使用，请重新发起登录';
+      case 'access_denied':
+        return '授权被取消：你在授权页拒绝了本次登录';
+      case 'network_error':
+        return '服务端与登录提供方通信失败（$code）：请检查服务端出网与 provider 配置';
+      case 'provider_error':
+        return '登录提供方返回错误（$code）：请稍后重试或联系管理员核对 provider 配置';
+      default:
+        return '授权失败：$code';
+    }
   }
 
   /// 主动刷新通行令牌（单飞）。
@@ -320,6 +372,7 @@ class TierhubClientApi {
     Map<String, dynamic> body, {
     String keepRefreshToken = '',
     TierhubUser? keepUser,
+    String providerSlug = '',
   }) async {
     final data = await _send(ep, 'POST', '/client/token', body: body, auth: false);
     final access = pickString(data, const ['access_token', 'accessToken']);
@@ -343,6 +396,10 @@ class TierhubClientApi {
       accessToken: access,
       refreshToken: refresh.trim().isEmpty ? keepRefreshToken : refresh,
       expiresAt: DateTime.now().add(Duration(seconds: ttl)),
+      // 刷新时服务端不回传 provider：沿用上一次会话记下的值。
+      providerSlug: providerSlug.trim().isEmpty
+          ? (_session?.providerSlug ?? '')
+          : providerSlug.trim(),
       user: user,
       savedAt: DateTime.now(),
     );

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:astral/data/tierhub/tierhub_client_api.dart';
 import 'package:astral/data/tierhub/tierhub_client_models.dart';
 import 'package:astral/data/tierhub/tierhub_client_toml.dart';
 import 'package:astral/data/tierhub/tierhub_secure_key.dart';
@@ -73,6 +74,71 @@ void main() {
         savedAt: issued,
       );
       expect(expired.isFresh(), isFalse);
+    });
+
+    test('provider 随会话落盘并在刷新后保留', () {
+      final issued = DateTime.now().toUtc();
+      final session = TierhubClientSession(
+        clientId: '7',
+        clientName: 'tierclient',
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: issued.add(const Duration(hours: 1)),
+        providerSlug: 'mua',
+        savedAt: issued,
+      );
+
+      final back = TierhubClientSession.fromJson(session.toJson());
+      expect(back!.providerSlug, 'mua');
+
+      // 旧会话文件没有 provider 字段时应回退空串，不抛异常。
+      final legacy = Map<String, dynamic>.from(session.toJson())
+        ..remove('provider_slug');
+      expect(TierhubClientSession.fromJson(legacy)!.providerSlug, '');
+
+      // 刷新路径用 copyWith 保留 provider。
+      expect(session.copyWith(accessToken: 'next').providerSlug, 'mua');
+    });
+  });
+
+  group('TierhubOAuthProvider', () {
+    test('解析服务端 provider 条目', () {
+      final p = TierhubOAuthProvider.fromJson(<String, dynamic>{
+        'slug': 'mua',
+        'name': 'Mua SSO',
+      });
+      expect(p, isNotNull);
+      expect(p!.slug, 'mua');
+      expect(p.label, 'Mua SSO');
+
+      final noName = TierhubOAuthProvider.fromJson(<String, dynamic>{
+        'slug': 'blessingskin',
+      });
+      expect(noName!.label, 'blessingskin');
+
+      expect(TierhubOAuthProvider.fromJson(<String, dynamic>{}), isNull);
+    });
+  });
+
+  group('describeOAuthError', () {
+    test('provider 未配置给出可执行提示', () {
+      final msg = TierhubClientApi.describeOAuthError(
+        'provider_not_found',
+        'mua',
+      );
+      expect(msg, contains('mua'));
+      expect(msg, contains('oauth.providers'));
+    });
+
+    test('state 失效与未知错误码都有文案', () {
+      expect(
+        TierhubClientApi.describeOAuthError('state_invalid', 'mua'),
+        contains('重新发起登录'),
+      );
+      expect(
+        TierhubClientApi.describeOAuthError('weird_code', 'mua'),
+        contains('weird_code'),
+      );
     });
   });
 }

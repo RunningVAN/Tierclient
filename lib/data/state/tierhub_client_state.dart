@@ -34,6 +34,23 @@ class TierhubClientState {
   final lastEnsure = signal<TierhubEnsureResult?>(null);
   final joinParams = signal<TierhubClientJoinParams?>(null);
 
+  /// 服务端启用的登录方式（`GET /auth/config`）。
+  final providers = signal<List<TierhubOAuthProvider>>(
+    const <TierhubOAuthProvider>[],
+  );
+
+  /// 当前选中的登录方式 slug（登录成功后沿用上一次会话的 provider）。
+  final selectedProviderSlug = signal<String>(
+    TierhubClientApi.defaultProviderSlug,
+  );
+
+  /// 是否已成功从服务端拉过登录方式列表（失败时不置位，便于下次重试）。
+  final providersLoaded = signal<bool>(false);
+
+  /// 上次拉取登录方式所用的服务地址：地址变了要强制重拉，否则会展示旧站点的
+  /// provider（例如从 blessingskin 站切到 mua 站）。
+  String _providersBaseUrl = '';
+
   /// 有正在进行的网络动作。
   late final busy = computed(
     () =>
@@ -53,16 +70,56 @@ class TierhubClientState {
     if (saved == null) return;
     _api.restore(saved);
     session.value = saved;
+    final savedProvider = saved.providerSlug.trim();
+    if (savedProvider.isNotEmpty) selectedProviderSlug.value = savedProvider;
     _log.info(_module, '已恢复客户端会话（${saved.debugLabel}）');
   }
 
+  /// 拉取服务端启用的登录方式；失败时保留既有选择并记录日志。
+  ///
+  /// 服务端未配置任何 provider 时返回空列表，仍允许发起登录（登录会以
+  /// `provider_not_found` 明确报错，比静默禁用按钮更好排查）。
+  Future<void> loadProviders(
+    TierhubEndpoints ep, {
+    bool force = false,
+  }) async {
+    if (!ep.isServerConfigured) return;
+    final baseUrl = ep.serverBaseUrl.trim();
+    if (providersLoaded.value && !force && _providersBaseUrl == baseUrl) return;
+    try {
+      final list = await _api.fetchProviders(ep);
+      providers.value = list;
+      providersLoaded.value = true;
+      _providersBaseUrl = baseUrl;
+      if (list.isEmpty) return;
+      if (!list.any((TierhubOAuthProvider p) => p.slug == selectedProviderSlug.value)) {
+        selectedProviderSlug.value = list.first.slug;
+      }
+    } on TierhubApiException catch (e) {
+      _log.warn(_module, '读取登录方式失败：${e.message}');
+    }
+  }
+
+  /// 切换登录方式（只影响下一次浏览器登录）。
+  void selectProvider(String slug) {
+    final next = slug.trim();
+    if (next.isEmpty || busy.value) return;
+    selectedProviderSlug.value = next;
+  }
+
   /// 浏览器 OAuth 登录。
+  ///
+  /// [providerSlug] 留空时使用当前选中的登录方式（[selectedProviderSlug]）。
   Future<bool> signIn(
     TierhubEndpoints ep, {
     String? clientName,
-    String providerSlug = TierhubClientApi.defaultProviderSlug,
+    String? providerSlug,
   }) async {
     if (busy.value) return false;
+    final preferred = (providerSlug ?? selectedProviderSlug.value).trim();
+    final slug = preferred.isEmpty
+        ? TierhubClientApi.defaultProviderSlug
+        : preferred;
     phase.value = TierhubClientPhase.authorizing;
     lastError.value = null;
     statusText.value = '正在打开授权页面…';
@@ -73,11 +130,12 @@ class TierhubClientState {
       final next = await _api.login(
         ep,
         clientName: name,
-        providerSlug: providerSlug,
+        providerSlug: slug,
         onStatus: (String s) => statusText.value = s,
       );
       phase.value = TierhubClientPhase.idle;
       statusText.value = '';
+      selectedProviderSlug.value = slug;
       await _loadProfileQuietly(ep);
       _log.info(_module, '客户端登录成功（${next.debugLabel}）');
       return true;

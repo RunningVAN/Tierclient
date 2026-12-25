@@ -35,7 +35,10 @@ class _TierhubAccountPanelState extends State<TierhubAccountPanel> {
         : null;
     unawaited(_state.bootstrap());
     final client = _client;
-    if (client != null) unawaited(client.bootstrap());
+    if (client != null) {
+      unawaited(client.bootstrap());
+      unawaited(client.loadProviders(_state.ep));
+    }
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -147,6 +150,8 @@ class _TierhubAccountPanelState extends State<TierhubAccountPanel> {
               ),
             ),
             const SizedBox(height: 10),
+            _providerPicker(palette, client, busy),
+            const SizedBox(height: 10),
             FilledButton.icon(
               onPressed: busy
                   ? null
@@ -185,6 +190,13 @@ class _TierhubAccountPanelState extends State<TierhubAccountPanel> {
               '${session.hasRefreshToken ? ' · 可自动续期' : ''}',
               style: TextStyle(color: palette.textTertiary, fontSize: 11.5),
             ),
+            if (_providerLabel(client, session.providerSlug).isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                '登录方式：${_providerLabel(client, session.providerSlug)}',
+                style: TextStyle(color: palette.textTertiary, fontSize: 11.5),
+              ),
+            ],
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -224,6 +236,72 @@ class _TierhubAccountPanelState extends State<TierhubAccountPanel> {
           ],
         ],
       ),
+    );
+  }
+
+  /// provider slug → 展示名（列表未加载或未知 slug 时回退 slug 本身）。
+  String _providerLabel(TierhubClientState client, String slug) {
+    final normalized = slug.trim();
+    if (normalized.isEmpty) return '';
+    for (final p in client.providers.value) {
+      if (p.slug == normalized) return p.label;
+    }
+    return normalized;
+  }
+
+  /// 登录方式选择：多 provider 时给下拉，单 provider 或未拉到列表时只做展示。
+  ///
+  /// provider 名单来自服务端 `/auth/config`，客户端不内置候选，避免与服务端
+  /// `config.toml [oauth.providers]` 漂移。
+  Widget _providerPicker(
+    AppThemePalette palette,
+    TierhubClientState client,
+    bool busy,
+  ) {
+    final providers = client.providers.value;
+    final selected = client.selectedProviderSlug.value;
+    final labelStyle = TextStyle(color: palette.textTertiary, fontSize: 11.5);
+
+    if (providers.isEmpty && client.providersLoaded.value) {
+      return Text(
+        '服务端未配置登录方式：请在 config.toml 的 [oauth.providers] 中启用',
+        style: labelStyle,
+      );
+    }
+
+    if (providers.length <= 1) {
+      final only = providers.isEmpty ? null : providers.first;
+      return Text(
+        only == null ? '登录方式：$selected（服务端默认）' : '登录方式：${only.label}',
+        style: labelStyle,
+      );
+    }
+
+    final hasSelected = providers.any((p) => p.slug == selected);
+    return Row(
+      children: [
+        Text('登录方式', style: labelStyle),
+        const SizedBox(width: 8),
+        DropdownButton<String>(
+          value: hasSelected ? selected : providers.first.slug,
+          isDense: true,
+          underline: const SizedBox.shrink(),
+          borderRadius: BorderRadius.circular(10),
+          style: TextStyle(color: palette.textPrimary, fontSize: 12.5),
+          items: <DropdownMenuItem<String>>[
+            for (final p in providers)
+              DropdownMenuItem<String>(
+                value: p.slug,
+                child: Text(p.label),
+              ),
+          ],
+          onChanged: busy
+              ? null
+              : (String? value) {
+                  if (value != null) client.selectProvider(value);
+                },
+        ),
+      ],
     );
   }
 
@@ -514,6 +592,11 @@ class _TierhubAccountPanelState extends State<TierhubAccountPanel> {
     final next = await showTierhubEndpointsDialog(context, _state.ep);
     if (next == null) return;
     await _run(() => _state.saveEndpoints(next));
+    // 服务地址变了：登录方式列表属于该站点，需要重新拉取。
+    final client = _client;
+    if (client != null) {
+      await _run(() => client.loadProviders(_state.ep, force: true));
+    }
     if (mounted) showAstralSnack(context, '服务地址已保存');
   }
 

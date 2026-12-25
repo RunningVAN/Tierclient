@@ -16,6 +16,7 @@ class TierhubClientSession {
     required this.accessToken,
     required this.refreshToken,
     required this.expiresAt,
+    this.providerSlug = '',
     this.user,
     this.savedAt,
   });
@@ -31,6 +32,12 @@ class TierhubClientSession {
 
   /// access_token 的绝对过期时刻（本地时钟）。
   final DateTime expiresAt;
+
+  /// 本次会话使用的 OAuth provider（服务端 `[oauth.providers]` 里的 slug）。
+  ///
+  /// 服务端 `/client/token` 不回传该字段，因此由客户端在登录时记下并落盘，
+  /// 用于下次登录默认选回同一种登录方式。
+  final String providerSlug;
 
   final TierhubUser? user;
   final DateTime? savedAt;
@@ -50,6 +57,7 @@ class TierhubClientSession {
     String? accessToken,
     String? refreshToken,
     DateTime? expiresAt,
+    String? providerSlug,
     TierhubUser? user,
     DateTime? savedAt,
   }) {
@@ -59,6 +67,7 @@ class TierhubClientSession {
       accessToken: accessToken ?? this.accessToken,
       refreshToken: refreshToken ?? this.refreshToken,
       expiresAt: expiresAt ?? this.expiresAt,
+      providerSlug: providerSlug ?? this.providerSlug,
       user: user ?? this.user,
       savedAt: savedAt ?? this.savedAt,
     );
@@ -70,6 +79,7 @@ class TierhubClientSession {
         'access_token': accessToken,
         'refresh_token': refreshToken,
         'expires_at': expiresAt.toIso8601String(),
+        'provider_slug': providerSlug,
         'user': user?.toJson(),
         'saved_at': (savedAt ?? DateTime.now()).toIso8601String(),
       };
@@ -87,6 +97,7 @@ class TierhubClientSession {
       expiresAt: tryParseDate(json['expires_at']) ??
           tryParseDate(json['expiresAt']) ??
           DateTime.fromMillisecondsSinceEpoch(0),
+      providerSlug: pickString(json, const ['provider_slug', 'providerSlug']),
       user: userRaw is Map
           ? TierhubUser.fromJson(Map<String, dynamic>.from(userRaw))
           : null,
@@ -138,4 +149,28 @@ class TierhubClientJoinParams {
   final List<String> peerUris;
 
   bool get isUsable => networkName.trim().isNotEmpty && peerUris.isNotEmpty;
+}
+
+/// 服务端启用的登录方式（`GET /api/v1/auth/config` 的 `oauth_providers`）。
+///
+/// provider 本体由服务端部署配置 `[oauth.providers]` 定义，客户端只做展示与
+/// 选择，不自带任何 provider 名单，避免两端硬编码漂移。
+class TierhubOAuthProvider {
+  const TierhubOAuthProvider({required this.slug, required this.name});
+
+  final String slug;
+
+  /// 展示名，服务端未配置时回退为 slug。
+  final String name;
+
+  String get label => name.trim().isEmpty ? slug : name.trim();
+
+  static TierhubOAuthProvider? fromJson(Map<String, dynamic> json) {
+    final slug = pickString(json, const ['slug', 'provider_slug', 'id']);
+    if (slug.trim().isEmpty) return null;
+    return TierhubOAuthProvider(
+      slug: slug.trim(),
+      name: pickString(json, const ['name', 'provider_name', 'label']),
+    );
+  }
 }
