@@ -1,16 +1,17 @@
-# 发布 Astral
+# 发布 TierClient
 #
-# 手动触发：Actions → 发布 → Run workflow，输入标签名。
-# 从 build.yml 最新一次成功运行的 artifacts 下载产物，创建 GitHub Release 并挂载。
+# 手动触发：Actions → 发布 TierClient → Run workflow。
+# 不填 tag_name 时自动按 <上游 Astral 版本>-tc<TierClient 修订号> 生成标签（如 v1.0.12-tc1.0）。
+# 从 build.yml 最新成功运行的 artifacts 下载产物，创建 GitHub Release 并挂载。
 # 推送 v* 标签只会触发 build.yml 编译，不会自动发布。
-name: 发布
+name: 发布 TierClient
 
 on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Git 标签（如 v1.0.12）'
-        required: true
+        description: 'Git 标签（留空则自动取上游 Astral 版本 + tc 修订号，如 v1.0.12-tc1.0）'
+        required: false
         type: string
 
 permissions:
@@ -28,9 +29,14 @@ jobs:
 
       - name: 解析发布参数
         id: cfg
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euxo pipefail
           TAG="${{ inputs.tag_name }}"
+          if [ -z "$TAG" ]; then
+            TAG="v$(bash .github/scripts/resolve_version.sh pubspec.yaml)"
+          fi
           VER="${TAG#v}"
           {
             echo "tag=$TAG"
@@ -42,7 +48,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           workflow: build.yml
-          name: astral-windows-x64
+          name: tierclient-windows-x64
           path: _dl/windows
           search_artifacts: true
           if_no_artifact_found: warn
@@ -52,7 +58,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           workflow: build.yml
-          name: astral-linux-x64
+          name: tierclient-linux-x64
           path: _dl/linux
           search_artifacts: true
           if_no_artifact_found: warn
@@ -62,7 +68,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           workflow: build.yml
-          name: astral-android-arm64
+          name: tierclient-android-arm64
           path: _dl/android-arm64
           search_artifacts: true
           if_no_artifact_found: warn
@@ -72,7 +78,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           workflow: build.yml
-          name: astral-windows-x64-setup
+          name: tierclient-windows-x64-setup
           path: _dl/installer
           search_artifacts: true
           if_no_artifact_found: warn
@@ -82,7 +88,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           workflow: build.yml
-          name: astral-macos-arm64
+          name: tierclient-macos-arm64
           path: _dl/macos
           search_artifacts: true
           if_no_artifact_found: warn
@@ -92,7 +98,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           workflow: build.yml
-          name: astral-ios-arm64
+          name: tierclient-ios-arm64
           path: _dl/ios
           search_artifacts: true
           if_no_artifact_found: warn
@@ -115,13 +121,13 @@ jobs:
               echo "::warning::missing artifact $pattern in $src_dir, skipped $dest"
             fi
           }
-          copy_if_found _dl/windows '*.zip' "astral-${PKG_VER}-windows-x64.zip"
-          copy_if_found _dl/linux '*.tar.gz' "astral-${PKG_VER}-linux-x64.tar.gz"
-          copy_if_found _dl/android-arm64 '*.apk' "astral-${PKG_VER}-android-arm64.apk"
-          copy_if_found _dl/installer '*.exe' "astral-${PKG_VER}-windows-x64-setup.exe"
-          copy_if_found _dl/macos '*.dmg' "astral-${PKG_VER}-macos-arm64.dmg"
-          copy_if_found _dl/macos '*-macos-arm64.zip' "astral-${PKG_VER}-macos-arm64.zip"
-          copy_if_found _dl/ios '*.ipa' "astral-${PKG_VER}-ios-arm64-unsigned.ipa"
+          copy_if_found _dl/windows '*.zip' "tierclient-${PKG_VER}-windows-x64.zip"
+          copy_if_found _dl/linux '*.tar.gz' "tierclient-${PKG_VER}-linux-x64.tar.gz"
+          copy_if_found _dl/android-arm64 '*.apk' "tierclient-${PKG_VER}-android-arm64.apk"
+          copy_if_found _dl/installer '*.exe' "tierclient-${PKG_VER}-windows-x64-setup.exe"
+          copy_if_found _dl/macos '*.dmg' "tierclient-${PKG_VER}-macos-arm64.dmg"
+          copy_if_found _dl/macos '*-macos-arm64.zip' "tierclient-${PKG_VER}-macos-arm64.zip"
+          copy_if_found _dl/ios '*.ipa' "tierclient-${PKG_VER}-ios-arm64-unsigned.ipa"
           ls -la release/ || true
 
       - name: 创建 GitHub Release
@@ -138,6 +144,7 @@ jobs:
             echo "Release $TAG 已存在，跳过 create"
             exit 0
           fi
+          # -tc<N.M> 是 TierClient 的 fork 修订号，不是预发布标记；仅 beta/rc/alpha 标记为预发布。
           PRE=""
-          case "$TAG" in *-*) PRE="--prerelease";; esac
-          gh release create "$TAG" --title "Astral $TAG" $PRE release/*
+          case "$TAG" in *-beta*|*-rc*|*-alpha*) PRE="--prerelease";; esac
+          gh release create "$TAG" --title "TierClient $TAG" $PRE release/*

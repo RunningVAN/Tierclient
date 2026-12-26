@@ -1,7 +1,7 @@
 ; MUV — Windows 安装包（Inno Setup 6）
 ; 用法：
-;   ISCC installer\astral.iss /DMyAppVersion=1.0.12 /DOutputDir=..\release_installer
-; 输出：muv-{MyAppVersion}-windows-x64-setup.exe
+;   ISCC installer\astral.iss /DMyAppVersion=1.0.12-tc1.0 /DOutputDir=..\release_installer
+; 输出：tierclient-{MyAppVersion}-windows-x64-setup.exe
 ;
 ; 注：文件名保留上游的 astral.iss（沿用原 CI 调用路径），内容已改写为 TierClient。
 

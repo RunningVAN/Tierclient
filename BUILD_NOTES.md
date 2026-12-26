@@ -2,11 +2,12 @@
 
 ## 当前状态
 
-Windows Debug 构建已通过，应用可正常启动，窗口标题为“TierClient 客户端”，首屏为 TierClient 面板（原 Astral 面板已替换）。
+GitHub Actions 的 Windows / Android Release 构建已通过（`build.yml`），产物在 Actions Artifacts；
+本机 Debug 构建可正常启动，窗口标题为“TierClient 客户端”，首屏为 TierClient 面板。
+版本号与发布流程见 [README.md](README.md)（`<上游 Astral 版本>-tc<TierClient 修订号>`）。
 
-- 可运行包：[dist/win_debug/tierclient.exe](<dist/win_debug/tierclient.exe>)（同目录需保留全部 dll 与 data 文件夹）
-- 构建产物（开发机 D 盘工作副本）：`D:\work\tierclient\build\windows\x64\runner\Debug\tierclient.exe`
-- 源码工程：本目录（由 `D:\work\tierclient` 同步）
+- 本机源码工程：`D:\runni\StudioProjects\Tier-client`
+- 本机 Release 产物：`build\windows\x64\runner\Release\tierclient.exe`（同目录需保留全部 dll 与 data 文件夹）
 
 ## 一键构建
 
@@ -24,7 +25,7 @@ powershell -ExecutionPolicy Bypass -File build_windows.ps1
 | Flutter SDK | `D:\tools\flutter\flutter` | 构建主机 |
 | VS 2022 BuildTools | MSVC 14.44 + Win10 SDK 10.0.26100 | C++ 编译 / 链接 |
 | Rust 默认 toolchain | `stable-x86_64-pc-windows-msvc` | cargokit 编译 Rust 核心 |
-| protoc | `D:\tools\protoc\bin\protoc.exe` | prost-wkt-types、easytier 构建脚本 |
+| protoc | `D:\tools\protoc320\bin\protoc.exe` | prost-wkt-types、easytier 构建脚本 |
 | libclang | `D:\tools\pyclang\clang\native\libclang.dll`（pip 包 libclang 18.1.1） | kcp-sys 的 bindgen |
 | 7-Zip | `D:\7-Zip\7z.exe` | thunk-rs 解压 EasyTier 预编译库 |
 | PUB_CACHE | `D:\tools\pub-cache` | Dart 依赖缓存 |
@@ -37,7 +38,8 @@ powershell -ExecutionPolicy Bypass -File build_windows.ps1
 4. **kcp-sys 失败：`Unable to find libclang`**：bindgen 需要 libclang.dll。用 `pip install --target D:\tools\pyclang libclang` 取得 dll，设 `LIBCLANG_PATH`。
 5. **easytier 失败：`7z is needed to unpack libraries`**：thunk-rs 下载 17.8MB 预编译库后要解压，需 PATH 里有 `7z.exe`（`D:\7-Zip`）。
 6. **改 `project()` / `BINARY_NAME` 后 CMake 报 `No target "astral"`**：旧缓存残留。清掉 `build\windows\x64\CMakeCache.txt`、`build\windows\x64\runner`、`build\windows\x64\CMakeFiles` 再构建（本次旧目录已移到会话 temp 下的 `stash_build_*` 目录，未删除）。
-7. **Git 依赖拉不到**：`github.com` 的 git 端口不通，`pubspec.yaml` 里 `astral_rust_core`、`vpn_service_plugin` 已改为 `path: deps/...`（源码取自 codeload tarball）。
+7. **Git 依赖拉不到**：`github.com` 的 git 端口曾不通，一度把 `pubspec.yaml` 的 `astral_rust_core`、`vpn_service_plugin` 改为 `path: deps/...`；现已恢复为 `AstralNext` 的 git 依赖，缓存在 `D:\tools\pub-cache\git`。
+8. **cargokit target-dir 不匹配**：`build_windows.ps1` 原先把预构建产物放在 `cargokit_build\<conf>\x86_64-pc-windows-msvc\...`，而 MSBuild/cargokit 实际使用 `cargokit_build\x86_64-pc-windows-msvc\<conf>\`，缓存未命中导致 MSBuild 并发编译 Rust 时失败（`could not compile icu_properties_data`）。现已修正为 `cargokit_build` 并显式传 `--release`；偶发 `rustc` 报 `STATUS_ACCESS_VIOLATION` 时重跑即可（增量缓存会保留已完成部分）。
 
 ## 品牌改动清单
 

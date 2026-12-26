@@ -9,7 +9,7 @@ AIGC:
     ReservedCode2: syqh+3MsuLRl0o7RMhl4iOMNZLdjHe+uqo5mgjJHJKPFo0xTzwn2+3ni9xdaVpqP5IvbelgDkbols6L/nMSCrVdJaFZHZnSp3Sjl/Ywm/Io3eSZ/jD92czWKe2A9alHYZDewKOxAkHtWG/w1ZZFnTv134B7lQeWuSan9JQBZbsMWshcWBP7/tdUe35s=
 ---
 
-# TierClient 通用组网客户端（原型）
+# TierClient 通用组网客户端
 
 以 [AstralNext/Astral](https://github.com/AstralNext/Astral) 为基底改造的 TierClient 通用组网客户端。
 在保留 Astral 原有实例管理 / 内核托管 / 跨平台能力的前提下，新增「MUA Union OAuth 登录 → 换取 EasyTier 组网密钥 → 凭密钥加入 TierClient 网络」的完整链路。
@@ -134,32 +134,33 @@ EasyTier 的凭据（secure mode）机制是：客户端用 `--credential <x2551
 
 ---
 
-## 5. 构建与运行
+## 5. 构建、版本与运行
 
-本机（Windows 开发主机）当前**没有安装 Flutter SDK**，因此本原型只做到「代码落盘 + 静态自查（括号/引用/成员一致性核对）」，尚未编译验证。
+本工程已具备完整 CI（`.github/workflows/build.yml`），Windows / Android / Linux 可正常构建，
+macOS / iOS 构建链路也已打通；版本号遵循 `<上游 Astral 版本>-tc<TierClient 修订号>`
+（如 `1.0.12-tc1.0`），自动跟随上游 Astral 发版，详见 [README.md](README.md)。
 
-在装好 Flutter（≥ 3.27，Dart ≥ 3.8）的机器上：
+本机开发（Windows，Flutter 3.41.0 + Dart ≥ 3.8）：
 
 ```bash
-cd tierclient
 flutter pub get
 flutter analyze
 flutter run -d windows          # 或 macos / linux / android
 ```
 
-发布构建：
+一键 Release 构建（内置本机工具链与 cargokit 预构建）：
 
-```bash
-flutter build windows --release
+```powershell
+powershell -ExecutionPolicy Bypass -File build_windows.ps1 -Release
 ```
 
 注意：Astral 的 EasyTier 内核以 `astral-core`（Windows 服务 / 内嵌库）形式提供，
-首次运行会走 `CoreServiceController.ensureProvisioned()` 安装服务，
-需要有对应的内核二进制（`astral-core` 侧产物），本原型未改动这部分。
+CI 与 `build_windows.ps1` 会自动下载 `AstralNext/astral-core` 最新 release 内嵌到产物；
+首次运行走 `CoreServiceController.ensureProvisioned()` 安装服务，这部分沿用上游实现。
 
 ---
 
-## 7. 实例模型：只有一条入网路径（2026-12-06 重构）
+## 6. 实例模型：只有一条入网路径（2026-12-06 重构）
 
 早期实现把 TierHub 账户当成与实例并列的一等分类（独立 tab、独立 state、独立虚拟路径
 `tierhub://`），能在 Astral 之外另起一套连接流程。这是错误的，已拆除：
@@ -197,11 +198,11 @@ expires_at = "2026-12-13T03:00:00Z"
 
 ---
 
-## 6. 已知限制 / 待决事项
+## 7. 已知限制 / 待决事项
 
 1. **端点参数全为空默认值**：没有编造任何 URL，首次运行需在「TierClient → 参数」里填写，或改 `muv_endpoints.dart` 的 `defaults()`。
-2. **未编译验证**：本机无 Flutter SDK。首次 `flutter analyze` 可能报少量样式级 lint（非逻辑错误）。
-3. **品牌未完全替换**：面板 / 节点 / 设置页仍是 Astral 原貌（保留以便对照），只新增了 TierClient 页与窗口标题。
+2. **签名 Secrets**：仓库未配置 Android 正式签名密钥时，CI 会告警并回退 debug 签名，正式发布需在 GitHub Secrets 配齐 4 项密钥。
+3. **品牌未完全替换**：部分面板 / 节点 / 设置页仍沿用 Astral 原貌，窗口标题、安装包与快捷方式已改为 TierClient。
 4. **密钥不落盘**：进程重启即丢旧密钥，符合「每次启动重新签发」设计；若需离线续用需另行设计安全存储。
 5. **Android**：复用 Astral 的 VpnService 挂载路径；无静态 IP 时 Astral 会跳过 VPN 挂载，行为沿用原逻辑。
 6. **多账号 / 多网络**：当前只支持一个 Union 账号 + 一个 TierClient 网络；扩展需在 `MuvState` 里把单例改成列表。

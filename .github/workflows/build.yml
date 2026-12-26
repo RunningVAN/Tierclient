@@ -1,4 +1,4 @@
-name: Build Astral
+name: Build TierClient
 
 on:
   workflow_dispatch:
@@ -50,11 +50,11 @@ jobs:
           set -euo pipefail
           ALL=$(jq -nc '
             [
-              {"platform":"android-arm64","os":"ubuntu-22.04","flutter_platform":"android","rust_target":"aarch64-linux-android","build_cmd":"flutter build apk --release --target-platform android-arm64","artifact_path":"build/app/outputs/flutter-apk/app-release.apk","artifact_name":"astral-android-arm64"},
-              {"platform":"linux-x64","os":"ubuntu-22.04","flutter_platform":"linux","rust_target":"x86_64-unknown-linux-gnu","build_cmd":"flutter build linux --release","artifact_path":"build/linux/x64/release/bundle","artifact_name":"astral-linux-x64"},
-              {"platform":"windows-x64","os":"windows-2022","flutter_platform":"windows","rust_target":"x86_64-pc-windows-msvc","build_cmd":"flutter build windows --release","artifact_path":"build/windows/x64/runner/Release","artifact_name":"astral-windows-x64"},
-              {"platform":"macos-arm64","os":"macos-14","flutter_platform":"macos","rust_target":"aarch64-apple-darwin","build_cmd":"flutter build macos --release","artifact_path":"build/macos/Build/Products/Release","artifact_name":"astral-macos-arm64","app_name":"TierClient.app"},
-              {"platform":"ios-arm64","os":"macos-14","flutter_platform":"ios","rust_target":"aarch64-apple-ios","build_cmd":"flutter build ios --release --no-codesign","artifact_path":"build/ios/iphoneos","artifact_name":"astral-ios-arm64","app_name":"Runner.app"}
+              {"platform":"android-arm64","os":"ubuntu-22.04","flutter_platform":"android","rust_target":"aarch64-linux-android","build_cmd":"flutter build apk --release --target-platform android-arm64","artifact_path":"build/app/outputs/flutter-apk/app-release.apk","artifact_name":"tierclient-android-arm64"},
+              {"platform":"linux-x64","os":"ubuntu-22.04","flutter_platform":"linux","rust_target":"x86_64-unknown-linux-gnu","build_cmd":"flutter build linux --release","artifact_path":"build/linux/x64/release/bundle","artifact_name":"tierclient-linux-x64"},
+              {"platform":"windows-x64","os":"windows-2022","flutter_platform":"windows","rust_target":"x86_64-pc-windows-msvc","build_cmd":"flutter build windows --release","artifact_path":"build/windows/x64/runner/Release","artifact_name":"tierclient-windows-x64"},
+              {"platform":"macos-arm64","os":"macos-14","flutter_platform":"macos","rust_target":"aarch64-apple-darwin","build_cmd":"flutter build macos --release","artifact_path":"build/macos/Build/Products/Release","artifact_name":"tierclient-macos-arm64","app_name":"TierClient.app"},
+              {"platform":"ios-arm64","os":"macos-14","flutter_platform":"ios","rust_target":"aarch64-apple-ios","build_cmd":"flutter build ios --release --no-codesign","artifact_path":"build/ios/iphoneos","artifact_name":"tierclient-ios-arm64","app_name":"Runner.app"}
             ]
           ')
           if [[ "$EVENT" == "workflow_dispatch" && "$SELECTED" != "all" ]]; then
@@ -89,6 +89,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+
+      - name: Resolve version from upstream Astral
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="$(bash .github/scripts/resolve_version.sh pubspec.yaml)"
+          current="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*([0-9][^[:space:]#]*).*/\1/p' pubspec.yaml | head -1)"
+          echo "版本: $version（当前 pubspec: $current）"
+          if [ "$version" != "$current" ]; then
+            sed -i -E "s/^([[:space:]]*version:[[:space:]]*)[0-9][^[:space:]#]*/\1$version/" pubspec.yaml
+          fi
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Setup JDK (Android)
         if: matrix.flutter_platform == 'android'
@@ -424,6 +438,6 @@ jobs:
         if: matrix.flutter_platform == 'windows' && runner.os == 'Windows'
         uses: actions/upload-artifact@v5
         with:
-          name: astral-windows-x64-setup
-          path: release_installer/astral-*-windows-x64-setup.exe
+          name: tierclient-windows-x64-setup
+          path: release_installer/tierclient-*-windows-x64-setup.exe
           retention-days: 14

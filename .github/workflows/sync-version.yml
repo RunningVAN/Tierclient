@@ -1,0 +1,40 @@
+# 自动跟进上游 Astral 版本号
+#
+# 版本号格式：<上游 Astral 版本>-tc<TierClient 修订号>，例如 1.0.12-tc1.0。
+# 每天定时检查 AstralNext/Astral 最新 release；若上游版本变化，则保留 pubspec.yaml
+# 中的 -tc<N.M> 修订号并同步前缀，提交时使用 [skip ci] 避免触发全平台编译。
+name: 同步上游版本
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出
+        uses: actions/checkout@v5
+
+      - name: 同步 pubspec.yaml 版本
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          target="$(bash .github/scripts/resolve_version.sh pubspec.yaml)"
+          current="$(sed -nE 's/^[[:space:]]*version:[[:space:]]*([0-9][^[:space:]#]*).*/\1/p' pubspec.yaml | head -1)"
+          echo "目标版本: $target | 当前版本: $current"
+          if [ "$target" = "$current" ]; then
+            echo "版本已是最新，无需改动"
+            exit 0
+          fi
+          sed -i -E "s/^([[:space:]]*version:[[:space:]]*)[0-9][^[:space:]#]*/\1$target/" pubspec.yaml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pubspec.yaml
+          git commit -m "chore(version): 同步上游 Astral 版本至 $target [skip ci]"
+          git push

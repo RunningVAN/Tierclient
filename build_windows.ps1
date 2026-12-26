@@ -96,11 +96,13 @@ if (Test-Path $pkgConfigPath) {
         $rootUri = $pkg.rootUri
         if ($rootUri -match '^file://') { $rootPath = ([uri]$rootUri).LocalPath } else { $rootPath = Join-Path $PSScriptRoot $rootUri }
         $rustManifest = Join-Path $rootPath 'rust\Cargo.toml'
-        $buildConf = if ($Release) { 'release' } else { 'debug' }
-        $rustTargetDir = Join-Path $PSScriptRoot "build\windows\x64\plugins\astral_rust_core\cargokit_build\$buildConf"
+        # cargokit 的 CARGOKIT_TEMP_DIR 就是 .../astral_rust_core/cargokit_build，
+        # target-dir 必须与之完全一致并显式传 --release，MSBuild 才会命中预构建缓存。
+        $rustTargetDir = Join-Path $PSScriptRoot "build\windows\x64\plugins\astral_rust_core\cargokit_build"
+        $profileArgs = if ($Release) { @('--release') } else { @() }
         if (Test-Path $rustManifest) {
             Write-Host "预构建 Rust 插件: $rustManifest" -ForegroundColor Cyan
-            rustup run stable cargo build --manifest-path $rustManifest -p astral_rust_core --target x86_64-pc-windows-msvc --target-dir $rustTargetDir
+            rustup run stable cargo build --manifest-path $rustManifest -p astral_rust_core @profileArgs --target x86_64-pc-windows-msvc --target-dir $rustTargetDir
             if ($LASTEXITCODE -ne 0) { throw "Rust 插件预构建失败，退出码 $LASTEXITCODE" }
         }
     }
