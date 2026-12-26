@@ -4,7 +4,9 @@ param(
     [switch]$Release
 )
 
-$ErrorActionPreference = 'Stop'
+# 保持 Continue：cargo / MSBuild 会把正常进度写到 stderr，Stop 会误判为终止错误；
+# 各步骤均通过 $LASTEXITCODE 显式判定成败。
+$ErrorActionPreference = 'Continue'
 
 # 本机环境不允许覆盖已存在的 Flutter engine.stamp：flutter.bat 会调用
 # bin/internal/update_engine_version.ps1，其中用 Move-Item 覆盖 engine.stamp，
@@ -99,10 +101,13 @@ if (Test-Path $pkgConfigPath) {
         # cargokit 的 CARGOKIT_TEMP_DIR 就是 .../astral_rust_core/cargokit_build，
         # target-dir 必须与之完全一致并显式传 --release，MSBuild 才会命中预构建缓存。
         $rustTargetDir = Join-Path $PSScriptRoot "build\windows\x64\plugins\astral_rust_core\cargokit_build"
-        $profileArgs = if ($Release) { @('--release') } else { @() }
         if (Test-Path $rustManifest) {
             Write-Host "预构建 Rust 插件: $rustManifest" -ForegroundColor Cyan
-            rustup run stable cargo build --manifest-path $rustManifest -p astral_rust_core @profileArgs --target x86_64-pc-windows-msvc --target-dir $rustTargetDir
+            $cargoArgs = @('run', 'stable', 'cargo', 'build',
+                           '--manifest-path', $rustManifest, '-p', 'astral_rust_core',
+                           '--target', 'x86_64-pc-windows-msvc', '--target-dir', $rustTargetDir)
+            if ($Release) { $cargoArgs += '--release' }
+            & rustup @cargoArgs
             if ($LASTEXITCODE -ne 0) { throw "Rust 插件预构建失败，退出码 $LASTEXITCODE" }
         }
     }

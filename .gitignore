@@ -1,6 +1,7 @@
 # Miscellaneous
 *.class
 *.log
+*.err
 *.pyc
 *.swp
 .DS_Store
@@ -40,6 +41,7 @@ migrate_working_dir/
 /_recover_*.py
 
 # Do not commit bundled kernels; they are copied next to the GUI at build time.
+/bundled-core/
 /windows/runner/astral-core.exe
 /windows/native/*.exe
 
