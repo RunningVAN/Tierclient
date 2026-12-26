@@ -77,17 +77,51 @@ jobs:
           search_artifacts: true
           if_no_artifact_found: warn
 
+      - name: 拉取 macOS
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: build.yml
+          name: astral-macos-arm64
+          path: _dl/macos
+          search_artifacts: true
+          if_no_artifact_found: warn
+
+      - name: 拉取 iOS
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: build.yml
+          name: astral-ios-arm64
+          path: _dl/ios
+          search_artifacts: true
+          if_no_artifact_found: warn
+
       - name: 规范命名到 release/
         env:
           PKG_VER: ${{ steps.cfg.outputs.version }}
         run: |
           set -euxo pipefail
           mkdir -p release
-          pick() { find _dl -type f -name "$1" 2>/dev/null | head -1; }
-          f=$(pick '*.zip'); [ -n "$f" ] && cp -f "$f" "release/astral-${PKG_VER}-windows-x64.zip"
-          f=$(pick '*.tar.gz'); [ -n "$f" ] && cp -f "$f" "release/astral-${PKG_VER}-linux-x64.tar.gz"
-          f=$(find _dl/android-arm64 -name '*.apk' 2>/dev/null | head -1); [ -n "$f" ] && cp -f "$f" "release/astral-${PKG_VER}-android-arm64.apk"
-          f=$(find _dl/installer -name '*.exe' 2>/dev/null | head -1); [ -n "$f" ] && cp -f "$f" "release/astral-${PKG_VER}-windows-x64-setup.exe"
+          pick() { find "$1" -type f -name "$2" 2>/dev/null | head -1 || true; }
+          # 缺产物时只跳过该文件，不得因 set -e 让整个发布步骤失败。
+          copy_if_found() {
+            local src_dir="$1" pattern="$2" dest="$3" f
+            f=$(pick "$src_dir" "$pattern")
+            if [ -n "$f" ]; then
+              cp -f "$f" "release/$dest"
+              echo "ok: $dest"
+            else
+              echo "::warning::missing artifact $pattern in $src_dir, skipped $dest"
+            fi
+          }
+          copy_if_found _dl/windows '*.zip' "astral-${PKG_VER}-windows-x64.zip"
+          copy_if_found _dl/linux '*.tar.gz' "astral-${PKG_VER}-linux-x64.tar.gz"
+          copy_if_found _dl/android-arm64 '*.apk' "astral-${PKG_VER}-android-arm64.apk"
+          copy_if_found _dl/installer '*.exe' "astral-${PKG_VER}-windows-x64-setup.exe"
+          copy_if_found _dl/macos '*.dmg' "astral-${PKG_VER}-macos-arm64.dmg"
+          copy_if_found _dl/macos '*-macos-arm64.zip' "astral-${PKG_VER}-macos-arm64.zip"
+          copy_if_found _dl/ios '*.ipa' "astral-${PKG_VER}-ios-arm64-unsigned.ipa"
           ls -la release/ || true
 
       - name: 创建 GitHub Release

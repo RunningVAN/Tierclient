@@ -10,7 +10,9 @@ on:
         options:
           - all
           - android-arm64
+          - ios-arm64
           - linux-x64
+          - macos-arm64
           - windows-x64
         default: 'all'
   push:
@@ -50,7 +52,9 @@ jobs:
             [
               {"platform":"android-arm64","os":"ubuntu-22.04","flutter_platform":"android","rust_target":"aarch64-linux-android","build_cmd":"flutter build apk --release --target-platform android-arm64","artifact_path":"build/app/outputs/flutter-apk/app-release.apk","artifact_name":"astral-android-arm64"},
               {"platform":"linux-x64","os":"ubuntu-22.04","flutter_platform":"linux","rust_target":"x86_64-unknown-linux-gnu","build_cmd":"flutter build linux --release","artifact_path":"build/linux/x64/release/bundle","artifact_name":"astral-linux-x64"},
-              {"platform":"windows-x64","os":"windows-2022","flutter_platform":"windows","rust_target":"x86_64-pc-windows-msvc","build_cmd":"flutter build windows --release","artifact_path":"build/windows/x64/runner/Release","artifact_name":"astral-windows-x64"}
+              {"platform":"windows-x64","os":"windows-2022","flutter_platform":"windows","rust_target":"x86_64-pc-windows-msvc","build_cmd":"flutter build windows --release","artifact_path":"build/windows/x64/runner/Release","artifact_name":"astral-windows-x64"},
+              {"platform":"macos-arm64","os":"macos-14","flutter_platform":"macos","rust_target":"aarch64-apple-darwin","build_cmd":"flutter build macos --release","artifact_path":"build/macos/Build/Products/Release","artifact_name":"astral-macos-arm64","app_name":"TierClient.app"},
+              {"platform":"ios-arm64","os":"macos-14","flutter_platform":"ios","rust_target":"aarch64-apple-ios","build_cmd":"flutter build ios --release --no-codesign","artifact_path":"build/ios/iphoneos","artifact_name":"astral-ios-arm64","app_name":"Runner.app"}
             ]
           ')
           if [[ "$EVENT" == "workflow_dispatch" && "$SELECTED" != "all" ]]; then
@@ -135,7 +139,7 @@ jobs:
           cache: true
 
       - name: Enable desktop platform
-        if: matrix.flutter_platform == 'linux' || matrix.flutter_platform == 'windows'
+        if: matrix.flutter_platform == 'linux' || matrix.flutter_platform == 'windows' || matrix.flutter_platform == 'macos'
         run: flutter config --enable-${{ matrix.flutter_platform }}-desktop
 
       - name: Setup Rust toolchain
@@ -144,10 +148,24 @@ jobs:
           targets: ${{ matrix.rust_target }}
 
       - name: Install protoc
-        if: runner.os == 'Windows'
+        if: runner.os != 'Linux'
         uses: arduino/setup-protoc@v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare Apple toolchain
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcode-select -p
+          pod --version
+          xcrun --sdk iphoneos --show-sdk-version
+          rustc -V
+          rustup target list --installed
+          protoc --version
+          echo "CARGOKIT_VERBOSE=1" >> "$GITHUB_ENV"
 
       - name: Windows Cargokit build tools
         if: runner.os == 'Windows'
@@ -166,20 +184,31 @@ jobs:
           Get-Command nasm -ErrorAction SilentlyContinue | Out-String | Write-Host
 
       - name: Download bundled astral-core
-        if: matrix.flutter_platform == 'windows' || matrix.flutter_platform == 'linux'
+        if: matrix.flutter_platform == 'windows' || matrix.flutter_platform == 'linux' || matrix.flutter_platform == 'macos'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p bundled-core
-          if [ "${{ matrix.flutter_platform }}" = "windows" ]; then
-            asset="astral-core-windows-x86_64.exe"
-            dest="${GITHUB_WORKSPACE}/bundled-core/astral-core.exe"
-          else
-            asset="astral-core-linux-x86_64"
-            dest="${GITHUB_WORKSPACE}/bundled-core/astral-core"
-          fi
+          case "${{ matrix.flutter_platform }}" in
+            windows)
+              asset="astral-core-windows-x86_64.exe"
+              dest="${GITHUB_WORKSPACE}/bundled-core/astral-core.exe"
+              ;;
+            linux)
+              asset="astral-core-linux-x86_64"
+              dest="${GITHUB_WORKSPACE}/bundled-core/astral-core"
+              ;;
+            macos)
+              asset="astral-core-macos-aarch64"
+              dest="${GITHUB_WORKSPACE}/bundled-core/astral-core"
+              ;;
+            *)
+              echo "::error::unsupported platform for bundled astral-core: ${{ matrix.flutter_platform }}"
+              exit 1
+              ;;
+          esac
           # 只取最新一条发布（含 nightly），不翻页、不跟过期的 GitHub Latest（v0.1.0）。
           tag="$(gh api "repos/AstralNext/astral-core/releases?per_page=1" --jq '.[0].tag_name')"
           if [ -z "$tag" ] || [ "$tag" = "null" ]; then
@@ -264,6 +293,56 @@ jobs:
           tar -czf $GITHUB_WORKSPACE/release/${{ matrix.artifact_name }}.tar.gz *
         shell: bash
 
+      - name: Package macOS app (dmg + zip)
+        if: matrix.flutter_platform == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          APP="${GITHUB_WORKSPACE}/${{ matrix.artifact_path }}/${{ matrix.app_name }}"
+          if [ ! -d "$APP" ]; then
+            echo "::error::macOS app bundle not found: $APP"
+            exit 1
+          fi
+          # Xcode 工程未配置开发者证书时使用 ad-hoc 签名，
+          # 否则 Apple Silicon 内核会直接拒绝运行未签名的可执行文件。
+          if [ ! -f "${GITHUB_WORKSPACE}/bundled-core/astral-core" ]; then
+            echo "::error::bundled astral-core missing, macOS build would be useless"
+            exit 1
+          fi
+          install -m 0755 "${GITHUB_WORKSPACE}/bundled-core/astral-core" "$APP/Contents/MacOS/astral-core"
+          ls -la "$APP/Contents/MacOS"
+          xattr -cr "$APP" || true
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --verbose=2 "$APP"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "release/${{ matrix.artifact_name }}.zip"
+          rm -rf release/dmg-stage
+          mkdir -p release/dmg-stage
+          /usr/bin/ditto "$APP" "release/dmg-stage/${{ matrix.app_name }}"
+          ln -s /Applications release/dmg-stage/Applications
+          hdiutil create -volname "TierClient" -srcfolder release/dmg-stage -ov -format UDZO "release/${{ matrix.artifact_name }}.dmg"
+          rm -rf release/dmg-stage
+          ls -la release
+
+      - name: Package iOS unsigned IPA
+        if: matrix.flutter_platform == 'ios'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="${GITHUB_WORKSPACE}/${{ matrix.artifact_path }}/${{ matrix.app_name }}"
+          if [ ! -d "$APP" ]; then
+            echo "::error::iOS app bundle not found: $APP"
+            exit 1
+          fi
+          rm -rf release
+          mkdir -p release/Payload
+          /usr/bin/ditto "$APP" "release/Payload/${{ matrix.app_name }}"
+          # 未签名 IPA：需由使用者自行用证书 / 自签工具重签后才能装到真机
+          (cd release && /usr/bin/zip -qry "${{ matrix.artifact_name }}-unsigned.ipa" Payload)
+          rm -rf release/Payload
+          ls -la release
+          unzip -l "release/${{ matrix.artifact_name }}-unsigned.ipa" | head -20
+
       - name: Compress Windows app
         if: matrix.flutter_platform == 'windows' && runner.os == 'Windows'
         shell: pwsh
@@ -317,6 +396,24 @@ jobs:
         with:
           name: ${{ matrix.artifact_name }}
           path: release/*.tar.gz
+          retention-days: 14
+
+      - name: Upload macOS packages
+        if: matrix.flutter_platform == 'macos'
+        uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: |
+            release/*.dmg
+            release/*.zip
+          retention-days: 14
+
+      - name: Upload iOS IPA
+        if: matrix.flutter_platform == 'ios'
+        uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: release/*.ipa
           retention-days: 14
 
       - name: Upload Windows zip
