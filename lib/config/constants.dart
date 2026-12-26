@@ -2,7 +2,7 @@
   AppConstants._();
 
   static const String githubOwner = 'RunningVAN';
-  static const String githubRepo = 'Tier-client';
+  static const String githubRepo = 'Tierclient';
   /// 官方 Latest（一条，不翻页）。
   static const String githubLatestReleaseUrl =
       'https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest';

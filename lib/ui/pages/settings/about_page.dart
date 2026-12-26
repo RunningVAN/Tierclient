@@ -141,7 +141,7 @@ class _AboutPageState extends State<AboutPage> {
               ListTile(
                 leading: const Icon(Icons.link_outlined),
                 title: const Text('GitHub'),
-                subtitle: const Text('RunningVAN/Tier-client'),
+                subtitle: const Text('RunningVAN/Tierclient'),
                 trailing: const Icon(Icons.open_in_new, size: 18),
                 onTap: () => _launchUrl(AppConstants.githubRepoPage),
               ),
