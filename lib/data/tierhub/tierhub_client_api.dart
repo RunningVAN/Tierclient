@@ -295,6 +295,7 @@ class TierhubClientApi {
     int? leadSeconds,
     String networkName = '',
     String peerUri = '',
+    bool force = false,
   }) async {
     final data = await _send(
       ep,
@@ -308,6 +309,8 @@ class TierhubClientApi {
         'lead_seconds': (leadSeconds ?? ep.renewLeadSeconds).clamp(60, 86400),
         if (networkName.trim().isNotEmpty) 'network_name': networkName.trim(),
         if (peerUri.trim().isNotEmpty) 'peer_uri': peerUri.trim(),
+        // 新建实例需要一份独立密钥：显式申请新签，服务端不支持时忽略该字段。
+        if (force) 'force': true,
       },
     );
     return _ensureResult(data);
@@ -412,10 +415,20 @@ class TierhubClientApi {
     final credRaw = data['credential'] is Map
         ? Map<String, dynamic>.from(data['credential'] as Map)
         : const <String, dynamic>{};
-    final secret = pickString(
+    var secret = pickString(
       data,
       const ['credential_secret', 'credentialSecret', 'secret'],
     );
+    if (secret.trim().isEmpty) {
+      // 部分服务端把密钥放在 credential 对象内，这里做兼容取出。
+      secret = pickString(credRaw, const [
+        'credential_secret',
+        'credentialSecret',
+        'secret',
+        'local_private_key',
+        'private_key',
+      ]);
+    }
     final joinCommand = pickString(data, const ['join_command', 'joinCommand']);
     final quota = data['quota'] is Map
         ? Map<String, dynamic>.from(data['quota'] as Map)

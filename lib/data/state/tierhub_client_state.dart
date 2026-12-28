@@ -220,13 +220,33 @@ class TierhubClientState {
     statusText.value = '正在校验网络凭据…';
     lastError.value = null;
     try {
-      final result = await _api.ensureCredential(
+      var result = await _api.ensureCredential(
         ep,
         type: ep.credentialType,
         allowRelay: ep.allowRelay,
         leadSeconds: ep.renewLeadSeconds,
         networkName: ep.networkName,
+        force: force,
       );
+      if (force &&
+          !result.hasSecret &&
+          result.credential.rowId.trim().isNotEmpty) {
+        // 服务端复用了已有凭据，但密钥只在签发时下发：吊销后重签一次，
+        // 否则新建实例拿不到 secret，无法写 [secure_mode]。
+        _log.info(
+          _module,
+          '复用凭据未带密钥，吊销后重签：${result.credential.rowId}',
+        );
+        await _api.revokeCredential(ep, result.credential.rowId);
+        result = await _api.ensureCredential(
+          ep,
+          type: ep.credentialType,
+          allowRelay: ep.allowRelay,
+          leadSeconds: ep.renewLeadSeconds,
+          networkName: ep.networkName,
+          force: true,
+        );
+      }
       lastEnsure.value = result;
       statusText.value = '';
       _log.info(
