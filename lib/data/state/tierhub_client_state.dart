@@ -246,6 +246,23 @@ class TierhubClientState {
     }
   }
 
+  /// 拉取入网公共参数（网络名 + 入口节点），供实例落地时使用。
+  ///
+  /// 与 [ensureCredentialBeforeConnect] 不同，这里不做凭据决策，只补齐
+  /// 「网络叫什么、从哪个入口连」这两件事，失败时返回 null 由调用方降级。
+  Future<TierhubClientJoinParams?> fetchJoinParams(TierhubEndpoints ep) async {
+    if (!isSignedIn) return null;
+    if (!ep.isServerConfigured) return null;
+    try {
+      final result = await _api.joinParams(ep);
+      joinParams.value = result;
+      return result;
+    } catch (e) {
+      _log.warn(_module, '拉取入网参数失败：$e');
+      return null;
+    }
+  }
+
   /// 撤销一份凭据。
   Future<bool> revokeCredential(TierhubEndpoints ep, String rowId) async {
     try {

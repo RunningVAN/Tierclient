@@ -90,6 +90,7 @@ Future<TierhubAccountInstanceInput?> showTierhubAccountInstanceDialog(
   String initialServerBaseUrl = TierhubEndpoints.defaultServerBaseUrl,
   String initialApiPrefix = TierhubEndpoints.defaultApiPrefix,
   String initialUsername = '',
+  bool allowEmptyPassword = false,
 }) {
   return showDialog<TierhubAccountInstanceInput>(
     context: context,
@@ -97,6 +98,7 @@ Future<TierhubAccountInstanceInput?> showTierhubAccountInstanceDialog(
       initialServerBaseUrl: initialServerBaseUrl,
       initialApiPrefix: initialApiPrefix,
       initialUsername: initialUsername,
+      allowEmptyPassword: allowEmptyPassword,
     ),
   );
 }
@@ -269,11 +271,15 @@ class _TierhubAccountInstanceDialog extends StatefulWidget {
     required this.initialServerBaseUrl,
     required this.initialApiPrefix,
     required this.initialUsername,
+    this.allowEmptyPassword = false,
   });
 
   final String initialServerBaseUrl;
   final String initialApiPrefix;
   final String initialUsername;
+
+  /// 已用 OAuth 登录时，无需密码即可签发凭据（服务端也可能关闭了密码登录）。
+  final bool allowEmptyPassword;
 
   @override
   State<_TierhubAccountInstanceDialog> createState() =>
@@ -319,11 +325,11 @@ class _TierhubAccountInstanceDialogState
       setState(() => _error = '请填写 TierHub 服务地址');
       return;
     }
-    if (username.isEmpty) {
+    if (username.isEmpty && !widget.allowEmptyPassword) {
       setState(() => _error = '请填写账号');
       return;
     }
-    if (password.isEmpty) {
+    if (password.isEmpty && !widget.allowEmptyPassword) {
       setState(() => _error = '请填写密码');
       return;
     }

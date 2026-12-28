@@ -6,7 +6,9 @@ import 'package:astral/data/models/instance_toml_config.dart';
 import 'package:astral/data/services/instance_catalog_service.dart';
 import 'package:astral/data/services/instance_connection_service.dart';
 import 'package:astral/data/services/log_service.dart';
+import 'package:astral/data/tierhub/tierhub_endpoints.dart';
 import 'package:astral/data/tierhub/tierhub_instance_service.dart';
+import 'package:astral/data/state/tierhub_client_state.dart';
 import 'package:astral/data/state/tierhub_state.dart';
 import 'package:astral/di.dart';
 import 'package:astral/data/state/instance_runtime_store.dart';
@@ -136,24 +138,55 @@ class _InstancesPageState extends State<InstancesPage> {
   Future<void> _addTierhubAccountInstance() async {
     // 账户面板里已登录的账号直接预填，避免重复输入。
     final account = getIt<TierhubState>();
+    final client = getIt<TierhubClientState>();
     final ep = account.ep;
+    // OAuth 客户端会话已登录时不需要密码（服务端也可能已关闭密码登录）。
+    final oauthUser = client.isSignedIn ? client.user : null;
     final input = await showTierhubAccountInstanceDialog(
       context,
       initialServerBaseUrl: ep.serverBaseUrl,
       initialApiPrefix: ep.apiPrefix,
-      initialUsername: account.user.value?.username ?? '',
+      initialUsername: oauthUser?.username ?? account.user.value?.username ?? '',
+      allowEmptyPassword: oauthUser != null,
     );
     if (input == null) return;
-    _showMessage('正在登录并签发凭据…');
+    final useSession = oauthUser != null && input.password.isEmpty;
+    _showMessage(useSession ? '正在用已登录账号签发凭据…' : '正在登录并签发凭据…');
     try {
-      final result = await _tierhubInstanceService.createAccountInstance(
-        name: input.name,
-        serverBaseUrl: input.serverBaseUrl,
-        apiPrefix: input.apiPrefix,
-        username: input.username,
-        password: input.password,
-        networkName: input.networkName,
-      );
+      late TierhubInstanceResult result;
+      if (useSession) {
+        final target = TierhubEndpoints(
+          serverBaseUrl: input.serverBaseUrl,
+          apiPrefix: input.apiPrefix,
+          networkName: input.networkName,
+        );
+        final join = await client.fetchJoinParams(target);
+        final ensured = await client.ensureCredentialBeforeConnect(
+          target,
+          force: true,
+        );
+        if (ensured == null) {
+          throw const TierhubInstanceException('凭据签发失败，请重新登录后再试');
+        }
+        result = await _tierhubInstanceService.createAccountInstanceFromEnsured(
+          name: input.name,
+          ep: target,
+          ensured: ensured,
+          accountName: oauthUser.username,
+          accountId: oauthUser.id,
+          networkName: join?.networkName ?? input.networkName,
+          peerUris: join?.peerUris ?? const <String>[],
+        );
+      } else {
+        result = await _tierhubInstanceService.createAccountInstance(
+          name: input.name,
+          serverBaseUrl: input.serverBaseUrl,
+          apiPrefix: input.apiPrefix,
+          username: input.username,
+          password: input.password,
+          networkName: input.networkName,
+        );
+      }
       final expiry = result.expiresAt == null
           ? ''
           : '，凭据有效期至 ${_formatTime(result.expiresAt!)}';

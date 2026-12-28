@@ -2,6 +2,7 @@
 import 'package:astral/data/services/instance_catalog_service.dart';
 import 'package:astral/data/services/log_service.dart';
 import 'package:astral/data/tierhub/tierhub_api.dart';
+import 'package:astral/data/tierhub/tierhub_client_models.dart';
 import 'package:astral/data/tierhub/tierhub_endpoints.dart';
 import 'package:astral/data/tierhub/tierhub_secure_key.dart';
 
@@ -241,6 +242,78 @@ class TierhubInstanceService {
       credentialLabel: '账户 ${session.user.username}',
       expiresAt: credential.expiresAt,
       username: session.user.username,
+    );
+  }
+
+  /// 复用已登录的客户端会话（OAuth / 已存会话）签发凭据并落地实例。
+  ///
+  /// 服务端关闭密码登录时 [createAccountInstance] 的密码路径走不通，这里直接
+  /// 用会话态下拿到的 ensure 结果落地：secret 同样写进
+  /// `[secure_mode] local_private_key`，并按「账户」来源打标，便于后续自动续期。
+  Future<TierhubInstanceResult> createAccountInstanceFromEnsured({
+    required String name,
+    required TierhubEndpoints ep,
+    required TierhubEnsureResult ensured,
+    required String accountName,
+    required String accountId,
+    String devName = '',
+    String mtu = '1380',
+    bool dhcp = true,
+    String ipv4 = '',
+    String networkName = '',
+    List<String> peerUris = const <String>[],
+  }) async {
+    final instanceName = name.trim();
+    if (instanceName.isEmpty) {
+      throw const TierhubInstanceException('实例名不能为空');
+    }
+    final secret = ensured.secret.trim();
+    if (secret.isEmpty) {
+      throw const TierhubInstanceException('服务端未返回凭据内容，请重新登录后再试');
+    }
+    await _ensureNameAvailable(instanceName);
+
+    final cred = ensured.credential;
+    final net = cred.networkName.trim().isNotEmpty
+        ? cred.networkName.trim()
+        : (networkName.trim().isNotEmpty ? networkName.trim() : ep.networkName);
+    final peers = cred.peerUris.isNotEmpty
+        ? List<String>.from(cred.peerUris)
+        : List<String>.from(peerUris);
+    final owner = accountName.trim();
+    final label = owner.isEmpty ? '账户' : '账户 $owner';
+
+    final toml = buildCredentialToml(
+      networkName: net,
+      secret: secret,
+      instanceName: 'TierClient · $instanceName',
+      devName: _resolveDevName(instanceName, devName),
+      mtu: mtu,
+      dhcp: dhcp,
+      ipv4: ipv4,
+      peerUris: peers,
+      muv: MuvInstanceMeta(
+        source: MuvInstanceSource.account,
+        account: owner,
+        accountId: accountId.trim(),
+        server: ep.serverBaseUrl,
+        apiPrefix: ep.apiPrefix,
+        credentialId: cred.credentialId,
+        credentialLabel: label,
+        issuedAt: cred.issuedAt.toUtc().toIso8601String(),
+        expiresAt: cred.expiresAt?.toUtc().toIso8601String() ?? '',
+      ),
+    );
+    final path = await _catalog.createInstanceFile(instanceName);
+    await _catalog.writeToml(path, toml);
+    _log.info(_module, '已用登录会话签发凭据并生成实例「$instanceName」($net，$label)');
+    return TierhubInstanceResult(
+      path: path,
+      instanceName: instanceName,
+      networkName: net,
+      credentialLabel: label,
+      expiresAt: cred.expiresAt,
+      username: owner,
     );
   }
 
