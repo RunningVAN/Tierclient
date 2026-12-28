@@ -182,6 +182,24 @@ class InstanceConnectionService {
         _log.error(_module, '请先停止其它实例（本机同时只跑一个）', instancePath: path);
         return false;
       }
+
+      // Android 的 VpnService 必须在 establish 时给出地址，dhcp 模式下拿不到
+      // 地址就挂不上 TUN（也就没有内网 IP）。这里先补齐静态 ipv4 并关掉 dhcp。
+      final seed = _toml.readInstanceId(toml) ?? path;
+      final ensured = _toml.ensureVpnIpv4(toml, seed: seed);
+      if (ensured.changed) {
+        toml = ensured.toml;
+        try {
+          await GetIt.I<InstanceCatalogService>().writeToml(path, toml);
+          _log.info(
+            _module,
+            '已为 Android 补齐静态 ipv4（${ensured.ipv4}）并关闭 dhcp，用于系统 VPN',
+            instancePath: path,
+          );
+        } catch (e) {
+          _log.warn(_module, '写回静态 ipv4 失败，本次内存生效: $e', instancePath: path);
+        }
+      }
     }
 
     _runtimeStore.setStarting(path, true);
