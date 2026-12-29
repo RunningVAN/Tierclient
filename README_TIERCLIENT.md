@@ -204,6 +204,8 @@ expires_at = "2026-12-13T03:00:00Z"
 2. **签名 Secrets**：仓库未配置 Android 正式签名密钥时，CI 会告警并回退 debug 签名，正式发布需在 GitHub Secrets 配齐 4 项密钥。
 3. **品牌未完全替换**：部分面板 / 节点 / 设置页仍沿用 Astral 原貌，窗口标题、安装包与快捷方式已改为 TierClient。
 4. **密钥不落盘**：进程重启即丢旧密钥，符合「每次启动重新签发」设计；若需离线续用需另行设计安全存储。
-5. **Android**：复用 Astral 的 VpnService 挂载路径；无静态 IP 时 Astral 会跳过 VPN 挂载，行为沿用原逻辑。
+5. **Android**：复用 Astral 的 VpnService 挂载路径。`dhcp = true` 时引擎侧没有顶层静态 `ipv4`，旧逻辑会跳过 VPN 挂载；现已由 `TomlConfigService.ensureVpnIpv4` 在启动引擎前派生并写入静态 `ipv4`、同时关闭 `dhcp`（ff1102b），因此安卓端挂 VPN 不再依赖手改配置。
 6. **多账号 / 多网络**：当前只支持一个 Union 账号 + 一个 TierClient 网络；扩展需在 `MuvState` 里把单例改成列表。
+7. **账户实例签发凭据**：`/client/credentials/ensure` 在已有有效凭据时返回 `reuse` 且**不下发 secret**；新建账户实例（`force`）必须先让服务端新签。客户端现按「`force` 字段 + 复用无密钥则吊销后重签」处理（2935c7d），吊销会影响同账户其它设备上的那份凭据，那些设备下次连接会自动重新签发。
+8. **Android 后台网络**：ColorOS/realme 默认限制后台流量，UID 被 `APP_BACKGROUND` 拦截时 DNS 报 `Operation not permitted`；需 `cmd netpolicy add restrict-background-whitelist <uid>`，否则连上也会解析失败。
 *（内容由AI生成，仅供参考）*
