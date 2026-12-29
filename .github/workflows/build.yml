@@ -59,8 +59,12 @@ jobs:
           ')
           if [[ "$EVENT" == "workflow_dispatch" && "$SELECTED" != "all" ]]; then
             INCLUDE=$(echo "$ALL" | jq -c --arg p "$SELECTED" '[.[] | select(.platform == $p)]')
-          else
+          elif [[ "$EVENT" == "workflow_dispatch" ]]; then
             INCLUDE=$(echo "$ALL" | jq -c '.')
+          else
+            # push / pull_request：Apple runner 在当前账户下不可调度（macos/ios 会秒级 cancelled），
+            # 默认只跑 Android / Windows / Linux；Apple 平台用 workflow_dispatch 手动触发。
+            INCLUDE=$(echo "$ALL" | jq -c '[.[] | select(.platform != "macos-arm64" and .platform != "ios-arm64")]')
           fi
           if [[ "$INCLUDE" == "[]" ]]; then
             echo "::error::Unknown platform: $SELECTED"
