@@ -205,7 +205,17 @@ class _TierhubAccountPanelState extends State<TierhubAccountPanel> {
                 OutlinedButton(
                   onPressed: busy
                       ? null
-                      : () => _run(() => client.refreshToken(_state.ep)),
+                      : () => _run(() async {
+                            await client.refreshToken(_state.ep);
+                            if (!mounted) return;
+                            final left = client.session.value?.remaining;
+                            showAstralSnack(
+                              context,
+                              left == null
+                                  ? '令牌已刷新'
+                                  : '令牌已刷新：剩余 ${_remainLabel(left)}',
+                            );
+                          }),
                   child: const Text('刷新令牌'),
                 ),
                 OutlinedButton(
@@ -366,6 +376,18 @@ class _TierhubAccountPanelState extends State<TierhubAccountPanel> {
               ),
             ),
           ] else ...[
+            if (_client?.isSignedIn ?? false) ...[
+              Text(
+                '已通过 OAuth 客户端账号登录（见上方「客户端账号」），Web Cookie 会话未启用；'
+                '下方「当前凭据」展示该客户端账号的凭据状态。',
+                style: TextStyle(
+                  color: palette.textTertiary,
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             Text(
               '登录后可签发凭据，凭据会被写成普通实例文件（TOML 的 [secure_mode] 段），'
               '与手写实例同一套体系，不额外分类。',
@@ -405,30 +427,49 @@ class _TierhubAccountPanelState extends State<TierhubAccountPanel> {
   }
 
   Widget _credentialCard(AppThemePalette palette) {
-    final cred = _state.credential.value;
-    final signedIn = _state.isSignedIn;
+    // 凭据优先取 OAuth 客户端账号最近一次签发结果：TierClient 走 Bearer 客户端
+    // 体系，Web Cookie 会话（_state）默认不启用，只看 _state.credential 会把
+    // 已登录的 OAuth 账号误显示成「未登录，没有凭据」。
+    final client = _client;
+    final clientSignedIn = client?.isSignedIn ?? false;
+    final ensured = client?.lastEnsure.value;
+    final cred = ensured?.credential ?? _state.credential.value;
+    final signedIn = clientSignedIn || _state.isSignedIn;
 
     return _surface(
       palette,
       title: '当前凭据',
-      trailing: signedIn
+      trailing: clientSignedIn
           ? TextButton(
-              onPressed: _state.isBusy ? null : () => _run(_state.renewNow),
+              onPressed: (client?.busy.value ?? false)
+                  ? null
+                  : () => _run(() => client!.refreshProfile(_state.ep)),
               style: TextButton.styleFrom(
                 foregroundColor: palette.accent,
                 textStyle: const TextStyle(fontSize: 12),
               ),
-              child: const Text('续期'),
+              child: const Text('同步账户'),
             )
-          : null,
+          : signedIn
+              ? TextButton(
+                  onPressed: _state.isBusy ? null : () => _run(_state.renewNow),
+                  style: TextButton.styleFrom(
+                    foregroundColor: palette.accent,
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
+                  child: const Text('续期'),
+                )
+              : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (cred == null)
             Text(
-              signedIn
-                  ? '本会话尚未签发凭据。凭据在添加账户实例时按需签发。'
-                  : '未登录，没有凭据。',
+              clientSignedIn
+                  ? '已登录 TierHub 账户，本设备凭据在添加「TierHub 账户」实例时按需签发。'
+                  : signedIn
+                      ? '本会话尚未签发凭据。凭据在添加账户实例时按需签发。'
+                      : '未登录，没有凭据。',
               style: TextStyle(
                 color: palette.textTertiary,
                 fontSize: 12,
