@@ -208,4 +208,5 @@ expires_at = "2026-12-13T03:00:00Z"
 6. **多账号 / 多网络**：当前只支持一个 Union 账号 + 一个 TierClient 网络；扩展需在 `MuvState` 里把单例改成列表。
 7. **账户实例签发凭据**：`/client/credentials/ensure` 在已有有效凭据时返回 `reuse` 且**不下发 secret**；新建账户实例（`force`）必须先让服务端新签。客户端现按「`force` 字段 + 复用无密钥则吊销后重签」处理（2935c7d），吊销会影响同账户其它设备上的那份凭据，那些设备下次连接会自动重新签发。
 8. **Android 后台网络**：ColorOS/realme 默认限制后台流量，UID 被 `APP_BACKGROUND` 拦截时 DNS 报 `Operation not permitted`；需 `cmd netpolicy add restrict-background-whitelist <uid>`，否则连上也会解析失败。
+9. **账户面板存在两套登录态**：`TierhubState` 对应 Web Cookie 会话（`%ProgramData%\TierClient\tierhub\session.json`），`TierhubClientState` 对应 OAuth 客户端账号 Bearer（`client_session.json`），二者互不相同。账户面板的「账户 / 当前凭据」统一以 OAuth 客户端账号为准：OAuth 已登录但 Web Cookie 未启用时，账户卡片明确提示「Web Cookie 会话未启用」，「当前凭据」展示该客户端账号的凭据状态，不再误报「未登录，没有凭据」；OAuth 已登录时按钮为「同步账户」，「刷新令牌」成功后提示「令牌已刷新：剩余 X」（0d923ae）。
 *（内容由AI生成，仅供参考）*
